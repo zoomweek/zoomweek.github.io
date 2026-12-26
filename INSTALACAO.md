@@ -29,3 +29,10 @@ Pacote de atualização do GitHub Pages (não é um novo site). A base é a vers
 
 ## Validação
 O código foi validado por node --check, inspeção estática e verificação dos arquivos. Os testes completos de autenticação, regras reais e APIs externas dependem de projeto configurado e contas de teste; não houve acesso às agendas ou envio de convites reais durante a construção. O navegador local de teste não estava executável neste ambiente.
+
+## Atualização: ciclo de vida das orientações
+- Situações: em andamento, suspensa, concluída, desistência, cancelada e arquivada. Registros antigos sem situação mantêm a semântica de `archived`. Alterar a situação registra um evento na linha do tempo, sem apagar trabalhos ou tarefas.
+- A conclusão registra data efetiva, título final, produções, repositório e considerações finais compartilhadas. Reabertura preserva o último registro de conclusão como histórico; uma nova conclusão cria novo evento.
+- O estudante conserva a leitura em situações não ativas; somente o orientador pode editar. Aplique as novas restrições ao servidor antes de liberar a interface. Preserve todas as demais regras publicadas.
+- Trajetória: quantidades, médias de dias por modalidade para registros com datas válidas, e artigos publicados cadastrados (eventos, não deduplicados). 
+- Validação local: sintaxe JS e testes simulados de renderização e bloqueio de ações do egresso; ainda é necessário testar as regras no simulador Firebase e o fluxo real com contas de teste.
