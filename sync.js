@@ -1,3 +1,4 @@
+import { initAcademic } from './academic.js';
 const firebaseConfig = {
   apiKey: "AIzaSyAVrDgtkpYNmJ5zAN6VdYtOetcaLQkLr34",
   authDomain: "taskly-d8533.firebaseapp.com",
@@ -65,9 +66,11 @@ try{
   sdk={...authMod,...dbMod};
   const app=appMod.initializeApp(firebaseConfig),database=dbMod.getDatabase(app);
   auth=authMod.getAuth(app);
+  const academic=initAcademic({sdk,database,auth});
   login.onclick=async()=>{login.disabled=true;message.textContent='Abrindo login Google…';try{await authMod.signInWithPopup(auth,new authMod.GoogleAuthProvider())}catch(e){message.textContent=e.code==='auth/unauthorized-domain'?'Domínio não autorizado. Adicione zoomweek.github.io ao Firebase Authentication.':'Não foi possível entrar. Tente novamente.';login.disabled=false}};
   dbMod.onValue(dbMod.ref(database,'.info/connected'),snap=>{connected=snap.val()===true;refreshStatus();if(connected&&pending&&!writing&&!conflict)void flush()});
   authMod.onAuthStateChanged(auth,user=>{
+    academic.attach(user);
     epoch++;unsubscribe?.();unsubscribe=null;current=null;ready=false;writing=false;conflict=false;base=null;pending=null;deferred=undefined;board.close();board.replace(board.initial(),false);
     if(!user){showGate('Entre com sua conta Google para acessar seu quadro.',true);return}
     showGate('Carregando seu quadro…',false,true);
