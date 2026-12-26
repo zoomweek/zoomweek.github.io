@@ -81,7 +81,7 @@ body:is([data-theme=army-ocp],[data-theme=desert-storm]) .logo{background:var(--
 body:is([data-theme=army-ocp],[data-theme=desert-storm]) .hero{background:var(--grad);box-shadow:inset 0 -3px var(--accent)}
 body:is([data-theme=army-ocp],[data-theme=desert-storm]) #sidebar{border-right:8px solid transparent;border-image:var(--camo) 20 stretch}
 body:is([data-theme=army-ocp],[data-theme=desert-storm]) .list{box-shadow:inset 0 2px var(--accent)}
-</style><link rel="stylesheet" href="./academic.css"></head>
+</style><link rel="stylesheet" href="./academic.css?v=20261226-2"></head>
 <body>
 <section id="authGate" aria-live="polite"><div class="auth-panel"><span class="logo">◈</span><h1>ZoomWeek</h1><p id="authMessage">Conectando ao Firebase…</p><button id="googleLogin" class="primary" type="button" disabled>Entrar com Google</button><button id="gateLogout" class="secondary" type="button" hidden style="margin-top:10px">Sair</button></div></section>
 <header><div class="brand"><button type="button" id="sidebarToggle" class="sidebar-toggle" aria-controls="sidebar" aria-expanded="true" aria-label="Recolher barra lateral" title="Recolher barra lateral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button><span class="logo">◈</span> ZoomWeek</div><div class="head-actions"><button id="themeBtn">◐ Tema</button><button id="exportBtn">⇩ Exportar</button></div></header><div id="syncBar"><span id="syncStatus" aria-live="polite">Conectando…</span><button id="syncRetry" hidden>Repetir sincronização</button><button id="syncResolve" hidden>Baixar backup e atualizar</button><button id="signOutBtn">Sair</button></div>
@@ -188,5 +188,5 @@ let lastCalendarDate=today();function refreshCalendar(){let date=today();if(date
 $('sidebarToggle').onclick=toggleSidebar;window.addEventListener('resize',renderSidebar);rememberLabels();render();
 window.zoomBoard={addCalendarTask:(event)=>{let existing=all().find(x=>x.c.calendarEventId===event.calendarEventId);if(existing)return false;let l=db.lists[0];if(!l){l={id:uid(),name:"Caixa de entrada",cards:[]};db.lists.push(l)}let c=newCard();Object.assign(c,event);l.cards.push(c);save();render();return true},get:()=>db,initial:init,validate:v=>{try{return valid(v)}catch{return false}},replace:(v,animate=true)=>{if(!animate)visualSnapshot=null;db=v;rememberLabels();render()},busy:()=>!$('overlay').hidden||!!drag,close:()=>close(),export:()=>exportBoard('json')};
 </script>
-<script type="module" src="./sync.js"></script></body></html>
+<script type="module" src="./sync.js?v=20261226-2"></script></body></html>
 
