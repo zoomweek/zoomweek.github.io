@@ -1,5 +1,6 @@
-import { emailKey, canTeach } from './roles.js?v=20261226-4';
-import { makeLink, taskList, mergeLegacy, sharedPath } from './shared-board.js?v=20261226-4';
+import { emailKey, canTeach, isAdmin } from './roles.js?v=20261226-6';
+import { makeLink, taskList, mergeLegacy, sharedPath } from './shared-board.js?v=20261226-6';
+import { MODES, normalizeEmail, validEmail, relationKey, relationship, isPartner, facultyDescription, relationLabel } from './faculty.js?v=20261226-6';
 /* ZoomWeek – academic mentoring and Google Workspace. No OAuth token is persisted. */
 const $=id=>document.getElementById(id);
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,7 +16,7 @@ const lifecycleLabels={active:'Em andamento',suspended:'Suspensa',completed:'Con
 const lifecycle=p=>Object.hasOwn(lifecycleLabels,p?.lifecycle)?p.lifecycle:p?.archived?'archived':'active';
 const editableStudent=p=>lifecycle(p)==='active';
 const lifecycleBadge=p=>'<span class="ac-tag ac-life-'+lifecycle(p)+'">'+lifecycleLabels[lifecycle(p)]+'</span>';
-const modes=['IC','TCC','Mestrado','Doutorado'];
+const modes=MODES;
 const durationDays=p=>{const delta=(Date.parse(p.completion?.date)-Date.parse(p.start))/86400000;return Number.isFinite(delta)&&delta>=0?Math.round(delta):null};
 const averageDays=ps=>{let ds=ps.map(durationDays).filter(v=>v!==null);return ds.length?Math.round(ds.reduce((a,b)=>a+b,0)/ds.length):null};
 const defaultKinds=['Marco','Anteprojeto','TCC 1','TCC 2','Qualificação','Defesa','Artigo submetido','Artigo publicado','Software','Dataset','Reunião','Outro'];
@@ -25,8 +26,11 @@ let dataError='',ctx=null,user=null,unsubs=[],shared={},priv={},selected=null,ta
 let root, dialog, role='user', ownLinks=[], sharedWorkspace=false;
 const q=new URLSearchParams(location.search), qpOwner=q.get('mentor'), qpStudent=q.get('student');
 const validID=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
-const inviteUrl=id=>makeLink(user.uid,id);
-const base=id=>'mentorships/'+owner+'/'+id;
+const refFor=id=>student?{owner,id}:relationship(user.uid,id);
+const recordOwner=id=>refFor(id).owner;
+const inviteUrl=id=>{let r=refFor(id);return makeLink(r.owner,r.id)};
+const boardUrl=id=>{let r=refFor(id);return makeLink(r.owner,r.id,true)};
+const base=id=>{let r=refFor(id);return 'mentorships/'+r.owner+'/'+r.id};
 const privateBase=id=>'users/'+user.uid+'/mentoring/'+id;
 const errorText=err=>err?.message||String(err);
 const errBox=err=>'<div class="ac-alert">'+e(errorText(err))+'</div>';
@@ -65,7 +69,7 @@ function daysSince(v){return v?Math.floor((Date.now()-new Date(v).getTime())/864
 function renderOverview(){
  let all=list(shared),active=all.filter(p=>lifecycle(p)==='active'),due=active.filter(overdue),soon=active.filter(p=>p.end&&!overdue(p)&&daysSince(p.end)>=-30),stale=active.filter(p=>daysSince(p.lastAdvanceDate||p.start)>30);
  let shown=all.filter(p=>(filter==='all'?lifecycle(p)==='active':filter==='everyone'?true:filter==='stale'?lifecycle(p)==='active'&&stale.includes(p):Object.hasOwn(lifecycleLabels,filter)?lifecycle(p)===filter:lifecycle(p)==='active'&&p.level===filter)&&[p.name,p.topic,p.email].join(' ').toLowerCase().includes(search.toLowerCase()));
- root.innerHTML='<div class="academic-page">'+actions('Orientações',btn('new','+ Orientando')+btn('kinds','Tipos de evento')+btn('overview','Produção e marcos')+btn('career','Trajetória'))+'<div class="ac-grid">'+[['Em andamento',active.length],['Até 30 dias',soon.length],['Prazo excedido',due.length],['Sem avanço há 30 dias',stale.length],['Concluídas',all.filter(p=>lifecycle(p)==='completed').length]].map(([s,n])=>'<div class="ac-panel"><div class="muted">'+s+'</div><h1>'+n+'</h1></div>').join('')+'</div><div class="row"><input id="ac-search" placeholder="Buscar orientando…" style="max-width:320px" value="'+e(search)+'"><select class="ac-filter" id="ac-filter">'+[['all','Todas as ativas'],['everyone','Todas as orientações'],...modes.map(v=>[v,v+' · ativas']),['stale','Sem avanço recente'],...Object.entries(lifecycleLabels).filter(([k])=>k!=='active')].map(([v,t])=>'<option '+(filter===v?'selected':'')+' value="'+v+'">'+t+'</option>').join('')+'</select></div><div class="ac-grid">'+shown.map(p=>{let pr=progress(p),next=nextMeeting(p);return '<article class="ac-panel ac-card"><div class="row"><button class="ac-open" data-ac="open" data-id="'+e(p.id)+'">'+e(p.name)+'</button><span class="ac-tag">'+e(p.level)+'</span>'+lifecycleBadge(p)+'</div><p>'+e((lifecycle(p)==='completed'?p.completion?.title:null)||p.topic||'Tema a definir')+'</p><div class="ac-progress"><span style="width:'+pr+'%"></span></div><small class="muted">'+pr+'% dos marcos</small><div>Início: '+format(p.start)+'</div><div class="'+(overdue(p)?'ac-overdue':'')+'">Previsão: '+format(p.end)+'</div>'+ (lifecycle(p)==='completed'?'<div>Conclusão: '+format(p.completion?.date)+'</div>':lifecycle(p)==='active'?'<div class="muted small">Próxima reunião: '+(next?format(next.date):'A definir')+'</div>':'')+btn('open','Abrir orientação','data-id="'+e(p.id)+'"')+'</article>'}).join('')+'</div>'+(shown.length?'':'<div class="ac-empty">Nenhuma orientação encontrada.</div>')+'</div>';
+ root.innerHTML='<div class="academic-page">'+actions('Orientações',btn('new','+ Orientação')+(isAdmin(user)?btn('faculty-invite','Convidar professor'):'')+btn('kinds','Tipos de evento')+btn('overview','Produção e marcos')+btn('career','Trajetória'))+'<div class="ac-grid">'+[['Em andamento',active.length],['Até 30 dias',soon.length],['Prazo excedido',due.length],['Sem avanço há 30 dias',stale.length],['Concluídas',all.filter(p=>lifecycle(p)==='completed').length]].map(([s,n])=>'<div class="ac-panel"><div class="muted">'+s+'</div><h1>'+n+'</h1></div>').join('')+'</div><div class="row"><input id="ac-search" placeholder="Buscar orientando…" style="max-width:320px" value="'+e(search)+'"><select class="ac-filter" id="ac-filter">'+[['all','Todas as ativas'],['everyone','Todas as orientações'],...modes.map(v=>[v,v+' · ativas']),['stale','Sem avanço recente'],...Object.entries(lifecycleLabels).filter(([k])=>k!=='active')].map(([v,t])=>'<option '+(filter===v?'selected':'')+' value="'+v+'">'+t+'</option>').join('')+'</select></div><div class="ac-grid">'+shown.map(p=>{let pr=progress(p),next=nextMeeting(p);return '<article class="ac-panel ac-card"><div class="row"><button class="ac-open" data-ac="open" data-id="'+e(p.id)+'">'+e(p.name)+'</button><span class="ac-tag">'+e(p.level)+'</span>'+lifecycleBadge(p)+'</div><div class="muted small">'+e(recordOwner(p.id)===user.uid?(p.advisorRole==='coadvisor'?'Minha coorientação':'Minha orientação'):(p.advisorRole==='coadvisor'?'Minha orientação compartilhada':'Minha coorientação compartilhada'))+'</div><p>'+e((lifecycle(p)==='completed'?p.completion?.title:null)||p.topic||'Tema a definir')+'</p><div class="ac-progress"><span style="width:'+pr+'%"></span></div><small class="muted">'+pr+'% dos marcos</small><div>Início: '+format(p.start)+'</div><div class="'+(overdue(p)?'ac-overdue':'')+'">Previsão: '+format(p.end)+'</div>'+ (lifecycle(p)==='completed'?'<div>Conclusão: '+format(p.completion?.date)+'</div>':lifecycle(p)==='active'?'<div class="muted small">Próxima reunião: '+(next?format(next.date):'A definir')+'</div>':'')+btn('open','Abrir orientação','data-id="'+e(p.id)+'"')+'</article>'}).join('')+'</div>'+(shown.length?'':'<div class="ac-empty">Nenhuma orientação encontrada.</div>')+'</div>';
  $('ac-search').oninput=x=>{search=x.target.value;let pos=x.target.selectionStart;renderOverview();$('ac-search').focus();$('ac-search').setSelectionRange(pos,pos)};$('ac-filter').onchange=x=>{filter=x.target.value;render()};
 }
 function renderDetail(p,id){
@@ -74,20 +78,52 @@ function renderDetail(p,id){
  const tabs=student?[['kanban','Meu Kanban'],['timeline','Linha do tempo'],['studentNotes','Minhas anotações'],['links','Links'],['literature','Trabalhos relacionados']]:[['timeline','Linha do tempo'],['notes','Anotações privadas'],['kanban','Kanban do aluno'],['studentNotes','Anotações do aluno'],['research','Plano de ação'],['links','Links'],['literature','Trabalhos relacionados']];
  if(!tabs.some(t=>t[0]===tab))tab=tabs[0][0];
  let nav=tabs.map(([v,l])=>'<button class="'+(tab===v?'active':'')+'" data-ac="tab" data-id="'+v+'">'+l+'</button>').join('');
- let menu=student?'':btn('back','← Orientações')+btn('edit','Editar')+btn('lifecycle',lifecycle(p)==='active'?'Alterar situação / concluir':'Alterar situação')+(lifecycle(p)==='active'?btn('meeting','Agendar reunião'):'')+btn('invite','Enviar acesso por e-mail')+btn('copy','Copiar link')+btn('report','Relatório');
- let top=actions(e(p.name),menu)+lifecycleBadge(p)+(readOnly?'<div class="ac-alert">Histórico da orientação · acesso somente para consulta.</div>':'')+'<div class="muted">'+e(p.level)+' · Início '+format(p.start)+' · <span class="'+(overdue(p)?'ac-overdue':'')+'">Previsão '+format(p.end)+'</span></div>';
+ let menu=student?'':btn('back','← Orientações')+btn('edit','Editar')+btn('lifecycle',lifecycle(p)==='active'?'Alterar situação / concluir':'Alterar situação')+(lifecycle(p)==='active'?btn('meeting','Agendar reunião'):'')+btn('invite','Enviar acesso por e-mail')+(isAdmin(user)&&p.partnerEmail&&recordOwner(id)===user.uid?btn('faculty-invite-shared','Convidar outro responsável'):'')+btn('copy','Copiar link')+btn('report','Relatório');
+ let top=actions(e(p.name),menu)+lifecycleBadge(p)+(readOnly?'<div class="ac-alert">Histórico da orientação · acesso somente para consulta.</div>':'')+'<div class="muted">'+e(p.level)+' · Início '+format(p.start)+' · <span class="'+(overdue(p)?'ac-overdue':'')+'">Previsão '+format(p.end)+'</span></div>'+((p.ownerName||p.partnerEmail)?'<div class="muted">'+e(facultyDescription(p))+'</div>':'');
  let section='<div class="ac-grid"><article class="ac-panel"><h3>Escopo da pesquisa</h3>'+(!readOnly?btn('scope-edit','Editar escopo'):'')+'<p><b>Tema</b> · '+e(p.topic||'A definir')+'</p><p><b>Contribuições</b> · '+scopeDisplay(p.contributions)+'</p><p><b>Subprodutos</b> · '+scopeDisplay(p.products)+'</p><div class="ac-progress"><span style="width:'+progress(p)+'%"></span></div>'+ms.map(m=>'<div class="ac-check"><input type="checkbox" '+(m.done?'checked':'')+' '+(student?'disabled':'data-milestone="'+e(m.id)+'"')+'><span>'+e(m.title)+'</span>'+(!student?btn('milestone-edit','Editar','data-id="'+e(m.id)+'"'):'')+'</div>').join('')+(!student?btn('milestone','+ Marco'):'')+'</article><article class="ac-panel"><h3>Último avanço consolidado</h3><div class="muted small">'+format(p.lastAdvanceDate)+'</div><p>'+e(latest)+'</p>'+(!student?btn('advance','Registrar avanço'):'')+'</article><article class="ac-panel"><h3>Foco atual</h3><p>'+e(p.currentFocus||'A definir')+'</p><p><b>Próxima entrega:</b> '+e(p.nextDelivery||'A definir')+'</p><p><b>Prazo:</b> '+format(p.deliveryDate)+'</p><p><b>Próxima reunião:</b> '+(next?format(next.date)+' '+time(next.start):'A definir')+'</p>'+(!student?btn('focus','Editar foco'):'')+'</article></div>';
  let completion=p.completion,summary=completion?.date?'<article class="ac-panel"><h3>'+(lifecycle(p)==='completed'?'Conclusão da orientação':'Conclusão anterior (histórico)')+'</h3><p><b>Data efetiva:</b> '+format(completion.date)+'</p><p><b>Título final:</b> '+e(completion.title)+'</p><p><b>Publicações e produtos:</b> '+e(completion.outputs||'Não informado')+'</p>'+(safeURL(completion.repository)?'<p><a class="ac-link" target="_blank" rel="noopener noreferrer" href="'+e(safeURL(completion.repository))+'">Repositório institucional</a></p>':'')+'<p><b>Considerações finais:</b> '+e(completion.notes||'Não informado')+'</p>'+(!student?btn('completion-edit','Editar conclusão'):'')+'</article>':'';
  let body='';
  if(tab==='timeline')body='<div class="ac-top"><h2>Eventos e marcos</h2>'+(!student?btn('event','+ Evento'):'')+'</div><div class="ac-timeline">'+list(p.events).sort(order).map(v=>'<article class="ac-entry"><div class="row"><b>'+e(v.title)+'</b><span class="ac-tag">'+e(v.kind)+'</span></div><small class="muted">'+format(v.date)+' '+(v.start?time(v.start):'')+' · '+e(v.status||'Registrado')+'</small><p>'+e(v.description)+'</p>'+(safeURL(v.meet)?'<a class="ac-link" target="_blank" rel="noopener" href="'+e(v.meet)+'">Google Meet</a> ':'')+(safeURL(v.htmlLink)?'<a class="ac-link" target="_blank" rel="noopener" href="'+e(v.htmlLink)+'">Google Agenda</a>':'')+(!student?'<div class="row">'+(v.kind==='Reunião'&&v.status!=='Concluído'?btn('finish','Finalizar reunião','data-id="'+e(v.id)+'"'):'')+btn('event-edit','Editar registro','data-id="'+e(v.id)+'"')+btn('del-event','Excluir registro','data-id="'+e(v.id)+'"')+'</div>':'')+'</article>').join('')+'</div>';
  if(tab==='notes'||tab==='studentNotes'){let notes=list(tab==='notes'?pr.notes:p.studentNotes).sort(order);body='<div class="ac-top"><h2>'+ (tab==='notes'?'Anotações do orientador':'Anotações do estudante')+'</h2>'+((tab==='notes'&&!student)||(tab==='studentNotes'&&student&&!readOnly)?btn('note','+ Anotação'):'')+'</div>'+notes.map(v=>'<article class="ac-entry"><div class="row"><b>'+e(v.title)+'</b><small>'+format(v.date)+'</small></div><p>'+e(v.text)+'</p>'+((tab==='notes'&&!student)||(tab==='studentNotes'&&student&&!readOnly)?'<div class="row">'+btn('note-edit','Editar','data-id="'+e(v.id)+'"')+btn('del-note','Excluir','data-id="'+e(v.id)+'"')+'</div>':'')+'</article>').join('')}
- if(tab==='kanban')body='<div class="ac-panel"><h2>Quadro compartilhado</h2><p>O mesmo Kanban do ZoomWeek, com listas, prioridades, prazos, etiquetas, subtarefas, visão semanal e Keep. Este é o único Kanban do aluno; todas as atividades estão visíveis ao orientador.</p><p>'+tasks.length+' atividade(s) · '+tasks.filter(t=>t.status==='done').length+' concluída(s)</p><a class="primary ac-board-link" href="'+e(makeLink(owner,id,true))+'" target="_blank" rel="noopener">Abrir Kanban da orientação</a></div>';
+ if(tab==='kanban')body='<div class="ac-panel"><h2>Quadro compartilhado</h2><p>O mesmo Kanban do ZoomWeek, com listas, prioridades, prazos, etiquetas, subtarefas, visão semanal e Keep. Cada vínculo tem seu próprio Kanban; as atividades ficam visíveis aos professores responsáveis por este vínculo.</p><p>'+tasks.length+' atividade(s) · '+tasks.filter(t=>t.status==='done').length+' concluída(s)</p><a class="primary ac-board-link" href="'+e(boardUrl(id))+'" target="_blank" rel="noopener">Abrir Kanban da orientação</a></div>';
  if(tab==='research')body='<div class="ac-grid">'+[['Questões de pesquisa','questions'],['Problemas em investigação','problems']].map(([title,k])=>'<article class="ac-panel"><div class="ac-top"><h3>'+title+'</h3>'+btn('research-add','+ Adicionar','data-id="'+k+'"')+'</div>'+list(pr[k]).map(v=>'<div class="ac-entry"><b>'+e(v.title)+'</b><p>'+e(v.text)+'</p><small>'+format(v.date)+' · '+e(v.status)+'</small><div class="row">'+btn('research-edit','Editar','data-id="'+k+':'+e(v.id)+'"')+btn('research-delete','Excluir','data-id="'+k+':'+e(v.id)+'"')+'</div></div>').join('')+'</article>').join('')+'</div>';
  if(tab==='literature')body=literatureView(p,readOnly);
  if(tab==='links')body='<div class="ac-top"><h2>Links importantes</h2>'+(!student?btn('link','+ Link'):'')+'</div><div class="ac-grid">'+list(p.links).map(v=>'<article class="ac-panel"><h3>'+e(v.title)+'</h3><p class="muted">'+e(v.category)+'</p>'+(safeURL(v.url)?'<a class="ac-link" href="'+e(safeURL(v.url))+'" target="_blank" rel="noopener noreferrer">Abrir link</a>':'')+(!student?'<div class="row">'+btn('link-edit','Editar','data-id="'+e(v.id)+'"')+btn('del-link','Excluir','data-id="'+e(v.id)+'"')+'</div>':'')+'</article>').join('')+'</div>';
  root.innerHTML='<div class="academic-page">'+top+summary+section+'<div class="ac-tabs">'+nav+'</div><div class="ac-list">'+body+'</div></div>';
 }
-function profile(id){let p=shared[id]||{};form(id?'Editar orientando':'Novo orientando',(!id?'<button type="button" class="secondary" id="ac-contacts">Importar dos contatos Google</button><div id="ac-contact-results"></div>':'')+field('Nome','name',p.name,'text',true)+field('E-mail institucional (conta Google)','email',p.email,'email',true)+select('Modalidade','level',['IC','TCC','Mestrado','Doutorado'].map(x=>[x,x]),p.level||'Mestrado')+field('Início','start',p.start||date(),'date',true)+field('Previsão de conclusão','end',p.end,'date',true)+area('Tema','topic',p.topic)+scopeFields(p,false),async f=>{let batch=!id?($('ac-contact-results')?.selectedContacts?.()||[]):[];if(batch.length>1){if(val(f,'end')<val(f,'start'))throw Error('A previsão deve ser posterior ao início.');if(!canTeach(role)||owner!==user.uid)throw Error('Acesso inválido.');let registered=new Set(Object.values(shared).map(p=>String(p.email||'').toLowerCase())),updates={},count=0;for(const c of batch){if(registered.has(c.email))continue;let x=uid();updates[base(x)]={name:c.name,email:c.email,level:val(f,'level'),start:val(f,'start'),end:val(f,'end'),topic:'',contributions:'',products:'',updated:new Date().toISOString()};let k='studentIndex/'+emailKey(c.email);updates[k+'/email']=c.email;updates[k+'/links/'+owner+'/'+x]=true;registered.add(c.email);count++}if(count)await patch('',updates);toast(count+' orientando(s) cadastrado(s).');selected=null;render();return}let x=id||uid();if(!id&&Object.values(shared).some(p=>String(p.email||'').toLowerCase()===val(f,'email').toLowerCase()))throw Error('Este orientando já está cadastrado.');if(val(f,'end')<val(f,'start'))throw Error('A previsão deve ser posterior ao início.');let email=val(f,'email').toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Informe um e-mail válido.');await patch(base(x),{name:val(f,'name'),email,level:val(f,'level'),start:val(f,'start'),end:val(f,'end'),topic:val(f,'topic'),contributions:scopeValue(f,'contributions'),products:scopeValue(f,'products'),updated:new Date().toISOString()});await publishLink(x,email);if(p.email&&p.email!==email)await remove('studentIndex/'+emailKey(p.email)+'/links/'+owner+'/'+x).catch(console.warn);selected=x;tab='timeline';render()});bindScope();if(!id)bindContacts()}
+function profile(id){
+ const p=shared[id]||{},owns=!id||recordOwner(id)===user.uid;
+ const partnerFields=owns?'<h3>Responsáveis pela orientação</h3>'+select('Meu papel neste vínculo','advisorRole',[['advisor','Orientador'],['coadvisor','Coorientador']],p.advisorRole||'advisor')+field('Nome do outro professor (opcional)','partnerName',p.partnerName)+field('E-mail Google do outro professor (opcional)','partnerEmail',p.partnerEmail,'email')+'<p class="muted small">Acesso compartilhado apenas a este vínculo. O professor precisa estar autorizado pelo administrador. Deixe em branco se não houver outro professor.</p>':'<p class="ac-alert">Vínculo compartilhado. Só o professor que cadastrou o vínculo pode alterar os e-mails e os responsáveis.</p>';
+ form(id?'Editar orientação':'Nova orientação',(!id?'<button type="button" class="secondary" id="ac-contacts">Importar dos contatos Google</button><div id="ac-contact-results"></div>':'')+field('Nome','name',p.name,'text',true)+(owns?field('E-mail institucional (conta Google)','email',p.email,'email',true):'<p>'+e(p.email)+'</p>')+select('Modalidade','level',modes.map(x=>[x,x]),p.level||'Mestrado')+field('Início','start',p.start||date(),'date',true)+field('Previsão de conclusão','end',p.end,'date',true)+area('Tema','topic',p.topic)+scopeFields(p,false)+partnerFields,async f=>{
+  const batch=!id?($('ac-contact-results')?.selectedContacts?.()||[]):[],start=val(f,'start'),end=val(f,'end'),level=val(f,'level');
+  if(!modes.includes(level)||!start||!end||end<start)throw Error('Informe modalidade e período válidos.');
+  const email=owns?normalizeEmail(val(f,'email')):p.email;
+  const other=normalizeEmail(val(f,'partnerEmail'));
+  if(owns&&other&&(!validEmail(other)||other===normalizeEmail(user.email)||other===email))throw Error('Informe um e-mail válido e diferente do seu e do aluno para o outro professor.');
+  const faculty=owns?{advisorRole:val(f,'advisorRole'),ownerName:user.displayName||user.email,partnerEmail:other||null,partnerName:other?val(f,'partnerName')||other:null}:{};
+  const common={level,start,end,updated:new Date().toISOString(),...faculty};
+  const duplicate=c=>Object.values(shared).some(p=>normalizeEmail(p.email)===c&&p.level===level&&p.start===start);
+  if(batch.length>1){
+   let count=0,skipped=0;
+   for(const c of batch){if(!validEmail(c.email)||c.email===other||duplicate(c.email)){skipped++;continue}const x=uid();
+     await patch(base(x),{...common,name:c.name,email:c.email,topic:'',contributions:'',products:''});
+     await publishLink(x,c.email);if(other)await publishFacultyLink(x,other);count++;
+   }
+   toast(count+' vínculo(s) cadastrado(s)'+(skipped?' · '+skipped+' duplicado(s) ou inválido(s) ignorado(s)':'')+'.');selected=null;render();return;
+  }
+  if(!validEmail(email))throw Error('Informe um e-mail válido.');
+  if(!id&&duplicate(email)&&!confirm('Já existe um vínculo da mesma modalidade e data para este e-mail. Cadastrar outro mesmo assim?'))return false;
+  const x=id||uid();
+  await patch(base(x),{...common,name:val(f,'name'),...(owns?{email}:{}),topic:val(f,'topic'),contributions:scopeValue(f,'contributions'),products:scopeValue(f,'products')});
+  if(owns){
+   await publishLink(x,email);
+   if(other)await publishFacultyLink(x,other);
+   if(p.email&&p.email!==email)await remove('studentIndex/'+emailKey(p.email)+'/links/'+user.uid+'/'+x).catch(console.warn);
+   if(p.partnerEmail&&p.partnerEmail!==other)await remove('facultyLinks/'+emailKey(p.partnerEmail)+'/links/'+user.uid+'/'+x).catch(console.warn);
+  }
+  selected=x;tab='timeline';render();
+ });bindScope();if(!id)bindContacts();
+}
 function completionForm(p,id,existing=false){
  const c=p.completion||{};
  form(existing?'Editar conclusão':'Concluir orientação',field('Data efetiva de conclusão','date',c.date||date(),'date',true)+field('Título final','title',c.title||p.topic,'text',true)+area('Publicações e produtos resultantes (compartilhado)','outputs',c.outputs||p.products)+field('Link do repositório institucional','repository',c.repository,'url')+area('Considerações finais (compartilhadas com o aluno)','notes',c.notes)+'<p class="ac-alert">O aluno conservará acesso ao histórico, mas não poderá editar tarefas ou anotações após a conclusão.</p>',async f=>{
@@ -141,7 +177,7 @@ function calendarForm({p,task}={}){
  let suggested=isMeeting?[p.currentFocus,p.nextDelivery,...taskList(p).filter(x=>x.status!=='done').map(x=>x.title)].filter(Boolean).map(x=>'- '+x).join('\n'):task?.description||'';
  form(isMeeting?'Agendar orientação':'Criar evento no Google Agenda',field('Título','title',isMeeting?'Orientação · '+p.name:task?.title||'','text',true)+field('Data','date',day,'date',true)+field('Horário local','time','14:00','time',true)+field('Duração (minutos)','duration','30','number',true)+area('Pauta / descrição','description',suggested)+select('Modalidade','modality',[['meet','Google Meet'],['presencial','Presencial'],['none','Sem videoconferência']],isMeeting?'meet':'none')+field('Local','location','')+field('Participantes adicionais (separados por vírgula)','attendees','')+(isMeeting?'<div class="ac-alert">Convite para '+e(p.email)+' com pauta e link de acesso à orientação. As anotações privadas não são enviadas.</div>':''),async f=>{
    let start=new Date(val(f,'date')+'T'+val(f,'time')),duration=Number(val(f,'duration'));if(!Number.isFinite(start.getTime())||!Number.isFinite(duration)||duration<5||duration>1440)throw Error('Informe uma duração entre 5 minutos e 24 horas.');let end=new Date(start.getTime()+duration*60000);
-   let attendees=[...(isMeeting?[p.email]:[]),...val(f,'attendees').split(',').map(s=>s.trim()).filter(Boolean)];if(attendees.some(x=>!/^\S+@\S+\.\S+$/.test(x)))throw Error('Há e-mails inválidos.');
+   let attendees=[...(isMeeting?[p.email,...(recordOwner(targetId)===user.uid?(p.partnerEmail?[p.partnerEmail]:[]):[])]:[]),...val(f,'attendees').split(',').map(s=>s.trim()).filter(Boolean)];if(attendees.some(x=>!/^\S+@\S+\.\S+$/.test(x)))throw Error('Há e-mails inválidos.');
    let conflicts=await paged(googleCal+'calendars/primary/events',{timeMin:start.toISOString(),timeMax:end.toISOString(),singleEvents:'true',maxResults:'250'});if(conflicts.some(x=>x.id!==key&&x.transparency!=='transparent'&&x.status!=='cancelled')&&!confirm('Há compromisso(s) neste horário na agenda principal. Criar mesmo assim?'))return false;
    let description=val(f,'description')+(isMeeting?'\n\nPainel da orientação: '+inviteUrl(targetId):'');let payload={id:key,summary:val(f,'title'),description,start:{dateTime:start.toISOString()},end:{dateTime:end.toISOString()},location:val(f,'location'),attendees:[...new Set(attendees)].map(email=>({email}))};
    if(val(f,'modality')==='meet')payload.conferenceData={createRequest:{requestId:key,conferenceSolutionKey:{type:'hangoutsMeet'}}};
@@ -157,6 +193,27 @@ async function publishLink(id,email){
  const k='studentIndex/'+emailKey(email);
  await set(k+'/email',email);
  await set(k+'/links/'+user.uid+'/'+id,true);
+}
+async function publishFacultyLink(id,email){
+ const k='facultyLinks/'+emailKey(email);
+ await set(k+'/email',email);
+ await set(k+'/links/'+user.uid+'/'+id,true);
+}
+function facultyInvite(profile=null){
+ if(!isAdmin(user))return;
+ const link=profile?inviteUrl(selected):new URL(location.pathname,location.origin).href;
+ form('Convidar professor',field('E-mail Google do professor','email',profile?.partnerEmail||'','email',true)+area('Mensagem (opcional)','message','Olá! Convido você a utilizar o ZoomWeek para gerenciar suas orientações. Entre com o e-mail Google convidado. Você terá um espaço pessoal e poderá acompanhar seus próprios alunos e os vínculos compartilhados com você.\n\n'+link)+'<label><input type="checkbox" name="send" checked style="width:auto"> Enviar convite por Gmail</label><p class="muted small">O convite habilita o papel de professor, não o acesso a todos os alunos. Para compartilhar um vínculo, indique o e-mail no cadastro da orientação.</p>',async f=>{
+  const email=normalizeEmail(val(f,'email'));if(profile&&email!==profile.partnerEmail)throw Error('Use o e-mail do professor indicado neste vínculo.');if(!validEmail(email)||email===normalizeEmail(user.email))throw Error('Informe o e-mail Google de outro professor.');
+  const key='facultyInvites/'+emailKey(email),previous=(await ctx.sdk.get(ctx.sdk.ref(ctx.database,key))).val();
+  await set(key,{email,active:true,created:previous?.created||new Date().toISOString()});
+  await set('facultyLinks/'+emailKey(email)+'/email',email);
+  if(f.has('send')){
+   try{let body=val(f,'message');if(!body.includes(link))body+='\n\n'+link;
+     const mime='To: '+email+'\r\nSubject: =?UTF-8?B?'+encode64('Convite de professor · ZoomWeek')+'?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n'+encode64(body);
+     await api('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',body:JSON.stringify({raw:encode64(mime).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')})},'mail');toast('Professor autorizado e convite enviado.');
+   }catch(err){toast('Professor autorizado; envio do e-mail falhou. Compartilhe o link: '+link);}
+  } else toast('Professor autorizado. Envie o endereço do ZoomWeek ao convidado.');
+ },'Autorizar professor');
 }
 function clearViews(){
  unsubs.forEach(f=>f());unsubs=[];dataError='';shared={};priv={};selected=null;student=false;owner=user?.uid;sid=null;
@@ -174,18 +231,38 @@ function attach(account,nextRole='user',workspace=false){
   add(qpOwner,qpStudent);
   const discover=async()=>{
    try{const snap=await ctx.sdk.get(ctx.sdk.ref(ctx.database,'studentIndex/'+emailKey(user.email)));for(const [o,items] of Object.entries(snap.val()?.links||{}))for(const i of Object.keys(items||{}))add(o,i)}catch{}
-   const links=await Promise.all([...candidates.values()].map(async v=>{try{const snap=await ctx.sdk.get(ctx.sdk.ref(ctx.database,'mentorships/'+v.owner+'/'+v.id));const p=snap.val();return p?.name&&p.email===account.email?{...v,name:p.name}:null}catch{return null}}));
+   const links=await Promise.all([...candidates.values()].map(async v=>{try{const snap=await ctx.sdk.get(ctx.sdk.ref(ctx.database,'mentorships/'+v.owner+'/'+v.id));const p=snap.val();return p?.name&&p.email===account.email?{...v,name:p.name,level:p.level,start:p.start,lifecycle:lifecycle(p)}:null}catch{return null}}));
    if(currentSession!==session)return;
    ownLinks=links.filter(Boolean);$('myOrientationView').hidden=!ownLinks.length;
-   if(qpOwner&&qpStudent){const linked=ownLinks.find(x=>x.owner===qpOwner&&x.id===qpStudent);if(linked){/* The shared Kanban opens by default; the orientation tab shows details. */}else if(account.uid!==qpOwner)toast('Este convite não corresponde à conta '+account.email+'. Você pode usar seu quadro pessoal ou sair e trocar de conta.')}
+   if(qpOwner&&qpStudent){const linked=ownLinks.find(x=>x.owner===qpOwner&&x.id===qpStudent);if(linked){/* The shared Kanban opens by default; the orientation tab shows details. */}else if(account.uid!==qpOwner&&!canTeach(role))toast('Este convite não corresponde à conta '+account.email+'. Você pode usar seu quadro pessoal ou sair e trocar de conta.')}
   };void discover();
  }
 }
 function activateTeacher(open=true){
  if(!canTeach(role)||sharedWorkspace)return;
  clearViews();owner=user.uid;tab='timeline';
- watch('mentorships/'+owner,data=>{shared=data;if(qpOwner===owner&&qpStudent&&data[qpStudent]&&mode==='board'){selected=qpStudent;show('academic')}render();for(const [id,p] of Object.entries(data))if(p.email)void publishLink(id,p.email).catch(console.warn)});
- watch('users/'+owner+'/mentoring',data=>{priv=data;render()});
+ const me=user,epoch=session,off=new Map(),alive=()=>session===epoch&&user?.uid===me.uid&&canTeach(role)&&!student&&owner===me.uid;
+ let own={},joint={};
+ const refresh=()=>{if(!alive())return;shared={...own,...joint};const key=qpOwner&&qpStudent?relationKey(me.uid,qpOwner,qpStudent):null;if(key&&shared[key]&&mode==='board'){selected=key;show('academic')}else render()};
+ watch('mentorships/'+me.uid,data=>{if(!alive())return;own=data;refresh();for(const [id,p] of Object.entries(data)){if(p.email)void publishLink(id,p.email).catch(console.warn);if(p.partnerEmail)void publishFacultyLink(id,p.partnerEmail).catch(console.warn)}});
+ watch('users/'+me.uid+'/mentoring',data=>{priv=data;render()});
+ const subscribe=(o,i)=>{
+   if(!validID(o)||!validID(i)||o===me.uid)return;
+   const key=relationKey(me.uid,o,i);if(off.has(key))return;
+   const stop=ctx.sdk.onValue(ctx.sdk.ref(ctx.database,'mentorships/'+o+'/'+i),snap=>{
+     if(!alive())return;const p=snap.val();if(p?.name&&isPartner(me,p))joint[key]=p;else delete joint[key];refresh();
+   },()=>{delete joint[key];refresh()});off.set(key,stop);
+ };
+ const indexOff=ctx.sdk.onValue(ctx.sdk.ref(ctx.database,'facultyLinks/'+emailKey(me.email)),snap=>{
+   if(!alive())return;
+   const wanted=new Set();
+   for(const [o,items] of Object.entries(snap.val()?.links||{}))for(const i of Object.keys(items||{})){wanted.add(relationKey(me.uid,o,i));subscribe(o,i)}
+   if(qpOwner&&qpStudent){wanted.add(relationKey(me.uid,qpOwner,qpStudent));subscribe(qpOwner,qpStudent)}
+   for(const [key,stop] of off)if(!wanted.has(key)){stop();off.delete(key);delete joint[key]}
+   refresh();
+ },()=>{});
+ if(qpOwner&&qpStudent)subscribe(qpOwner,qpStudent);
+ unsubs.push(indexOff,()=>{for(const stop of off.values())stop();off.clear()});
  if(open)show('academic');
 }
 function activateStudent(link){
@@ -196,7 +273,7 @@ function activateStudent(link){
 function chooseOrientation(){
  if(ownLinks.length===1){activateStudent(ownLinks[0]);return}
  if(!ownLinks.length)return;
- form('Minhas orientações',select('Orientação','link',ownLinks.map((x,i)=>[String(i),x.name]),'0'),async f=>activateStudent(ownLinks[Number(val(f,'link'))]));
+ form('Minhas orientações',select('Orientação','link',ownLinks.map((x,i)=>[String(i),relationLabel(x)]),'0'),async f=>activateStudent(ownLinks[Number(val(f,'link'))]));
 }
 export function initAcademic(context){
  ctx=context;root=$('academicPage');dialog=document.createElement('dialog');dialog.className='ac-dialog';document.body.append(dialog);
@@ -205,12 +282,12 @@ export function initAcademic(context){
  root.addEventListener('change',async x=>{try{let t=x.target;if(t.dataset.milestone&&!student)await patch(base(selected)+'/milestones/'+t.dataset.milestone,{done:t.checked});if(t.dataset.taskStatus&&(!student||editableStudent(shared[selected])))await patch(base(selected)+'/tasks/'+t.dataset.taskStatus,{status:t.value,updated:new Date().toISOString()})}catch(err){toast(errorText(err));render()}});
  root.addEventListener('click',async ev=>{let b=ev.target.closest('[data-ac]');if(!b)return;let action=b.dataset.ac,id=b.dataset.id,p=shared[selected];if(!student&&mode!=='agenda'&&!canTeach(role))return;if(student&&mode!=='agenda'&&(!['tab','task','task-edit','del-task','note','note-edit','del-note','scope-edit','lit-criterion','lit-criterion-edit','lit-criterion-delete','lit-ref','lit-ref-edit','lit-ref-delete','lit-synthesis','lit-md','lit-tex'].includes(action)||(!['tab','lit-md','lit-tex'].includes(action)&&!editableStudent(p))))return;try{switch(action){
  case'scope-edit':editScope(p);break;case'lit-criterion':case'lit-criterion-edit':editCriterion(p,id);break;case'lit-criterion-delete':if(confirm('Excluir critério?'))await remove(base(selected)+'/literature/criteria/'+id);break;case'lit-ref':case'lit-ref-edit':editReference(p,id);break;case'lit-ref-delete':if(confirm('Excluir referência?'))await remove(base(selected)+'/literature/references/'+id);break;case'lit-synthesis':form('Síntese e diferencial',area('Diferencial em relação à literatura','synthesis',p.literature?.synthesis),async f=>set(base(selected)+'/literature/synthesis',val(f,'synthesis')));break;case'lit-md':case'lit-tex':exportLiterature(p,action==='lit-tex');break;
- case'new':profile();break;case'edit':profile(selected);break;case'open':selected=id;tab='timeline';render();break;case'back':selected=null;render();break;case'tab':tab=id;render();break;
+ case'faculty-invite':facultyInvite();break;case'faculty-invite-shared':facultyInvite(p);break;case'new':profile();break;case'edit':profile(selected);break;case'open':selected=id;tab='timeline';render();break;case'back':selected=null;render();break;case'tab':tab=id;render();break;
  case'kinds':form('Tipos de evento',area('Tipos personalizados (um por linha)','types',(priv.settings?.kinds||[]).join('\n')),async f=>set('users/'+user.uid+'/mentoring/settings/kinds',val(f,'types').split('\n').map(x=>x.trim()).filter(Boolean)));break;
  case'overview':overview();break;case'career':career();break;case'lifecycle':editLifecycle();break;case'completion-edit':completionForm(p,selected,true);break;case'milestone':editMilestone();break;case'milestone-edit':editMilestone(id);break;
  case'advance':form('Avanço consolidado',area('Avanço','advance',p.lastAdvance)+field('Data','date',date(),'date',true),async f=>patch(base(selected),{lastAdvance:val(f,'advance'),lastAdvanceDate:val(f,'date')}));break;
  case'focus':form('Foco atual',area('Atividade atual','focus',p.currentFocus)+area('Próxima entrega','delivery',p.nextDelivery)+field('Prazo da entrega','date',p.deliveryDate,'date'),async f=>patch(base(selected),{currentFocus:val(f,'focus'),nextDelivery:val(f,'delivery'),deliveryDate:val(f,'date')}));break;
- case'finish':{let v=p.events[id];form('Finalizar reunião',area('Registro privado da reunião','notes')+area('Avanço consolidado (compartilhado)','advance',p.lastAdvance)+area('Foco atual (compartilhado)','focus',p.currentFocus)+area('Próxima entrega (compartilhada)','delivery',p.nextDelivery)+field('Prazo','due',p.deliveryDate,'date')+'<label><input type="checkbox" name="makeTask" style="width:auto" checked> Criar tarefa compartilhada para a próxima entrega</label>',async f=>{let updates={},path=base(selected),privatePath=privateBase(selected);updates[path+'/events/'+id+'/status']='Concluído';updates[path+'/lastAdvance']=val(f,'advance');if(val(f,'advance')!==p.lastAdvance)updates[path+'/lastAdvanceDate']=date();updates[path+'/currentFocus']=val(f,'focus');updates[path+'/nextDelivery']=val(f,'delivery');updates[path+'/deliveryDate']=val(f,'due');if(val(f,'notes'))updates[privatePath+'/notes/'+uid()]={title:'Reunião · '+v.title,date:date(),text:val(f,'notes'),createdBy:user.uid};if(f.has('makeTask')&&val(f,'delivery'))updates[path+'/tasks/'+uid()]={title:val(f,'delivery'),description:'Entrega acordada na reunião de orientação',due:val(f,'due'),status:'planned',createdBy:user.uid,updated:new Date().toISOString()};await ctx.sdk.update(ctx.sdk.ref(ctx.database),updates);if(f.has('makeTask')&&val(f,'delivery')){const target=selected;const snap=await ctx.sdk.get(ctx.sdk.ref(ctx.database,base(target)));const profile=snap.val();await ctx.sdk.runTransaction(ctx.sdk.ref(ctx.database,sharedPath(owner,target)),raw=>{const old=raw?JSON.parse(raw.payload):null;const merged=mergeLegacy(old,profile,window.zoomBoard.initial);if(raw&&JSON.stringify(merged)===raw.payload)return;return {rev:(raw?.rev||0)+1,payload:JSON.stringify(merged)}},{applyLocally:false})}});break}
+ case'finish':{let v=p.events[id];form('Finalizar reunião',area('Registro privado da reunião','notes')+area('Avanço consolidado (compartilhado)','advance',p.lastAdvance)+area('Foco atual (compartilhado)','focus',p.currentFocus)+area('Próxima entrega (compartilhada)','delivery',p.nextDelivery)+field('Prazo','due',p.deliveryDate,'date')+'<label><input type="checkbox" name="makeTask" style="width:auto" checked> Criar tarefa compartilhada para a próxima entrega</label>',async f=>{let updates={},path=base(selected),privatePath=privateBase(selected);updates[path+'/events/'+id+'/status']='Concluído';updates[path+'/lastAdvance']=val(f,'advance');if(val(f,'advance')!==p.lastAdvance)updates[path+'/lastAdvanceDate']=date();updates[path+'/currentFocus']=val(f,'focus');updates[path+'/nextDelivery']=val(f,'delivery');updates[path+'/deliveryDate']=val(f,'due');if(val(f,'notes'))updates[privatePath+'/notes/'+uid()]={title:'Reunião · '+v.title,date:date(),text:val(f,'notes'),createdBy:user.uid};if(f.has('makeTask')&&val(f,'delivery'))updates[path+'/tasks/'+uid()]={title:val(f,'delivery'),description:'Entrega acordada na reunião de orientação',due:val(f,'due'),status:'planned',createdBy:user.uid,updated:new Date().toISOString()};await ctx.sdk.update(ctx.sdk.ref(ctx.database),updates);if(f.has('makeTask')&&val(f,'delivery')){const target=selected;const snap=await ctx.sdk.get(ctx.sdk.ref(ctx.database,base(target)));const profile=snap.val();await ctx.sdk.runTransaction(ctx.sdk.ref(ctx.database,sharedPath(refFor(target).owner,refFor(target).id)),raw=>{const old=raw?JSON.parse(raw.payload):null;const merged=mergeLegacy(old,profile,window.zoomBoard.initial);if(raw&&JSON.stringify(merged)===raw.payload)return;return {rev:(raw?.rev||0)+1,payload:JSON.stringify(merged)}},{applyLocally:false})}});break}
  case'event':editEvent();break;case'event-edit':editEvent(id);break;case'del-event':if(confirm('Excluir o registro? O evento do Google Agenda não é alterado.'))await remove(base(selected)+'/events/'+id);break;
  case'note':editNote();break;case'note-edit':editNote(id);break;case'del-note':if(confirm('Excluir anotação?'))await remove((student?base(selected)+'/studentNotes':privateBase(selected)+'/notes')+'/'+id);break;
  case'task':editTask();break;case'task-edit':editTask(id);break;case'del-task':if(confirm('Excluir tarefa compartilhada?'))await remove(base(selected)+'/tasks/'+id);break;
@@ -220,7 +297,7 @@ export function initAcademic(context){
  case'task-calendar':calendarForm({task:p.tasks[id]});break;case'calendar-new':calendarForm();break;case'calendar-connect':await loadCalendar();break;case'range':range=id;if(tokenCal)await loadCalendar();else render();break;
  case'calendar-to-task':{let x=calendarData.find(v=>v.sourceCalendar+'|'+v.id===id);if(x){let due=x.start.date||(new Date(x.start.dateTime).toLocaleDateString('sv-SE'));if(window.zoomBoard.addCalendarTask({title:x.summary||'Compromisso',description:x.description||'',url:safeURL(x.htmlLink),due,calendarEventId:id}))toast('Tarefa criada no Kanban pessoal.');else toast('Este compromisso já tem uma tarefa.')}break}
  }}catch(err){toast(errorText(err))}});
- window.zoomAcademic={taskToCalendar:task=>calendarForm({task}),showAdmin:()=>show('admin')};return {attach}
+ window.zoomAcademic={taskToCalendar:task=>calendarForm({task}),showAdmin:()=>show('admin'),inviteFaculty:facultyInvite};return {attach}
 }
 
 function scopeItems(v){return String(v||'').split('\n').map(x=>x.trim()).filter(Boolean)}
@@ -247,7 +324,7 @@ function bindContacts(){
   target.innerHTML='<input placeholder="Buscar nome ou e-mail" aria-label="Buscar contato"><div class="row"><button type="button" class="secondary" data-refresh>Atualizar contatos</button><span data-count></span></div><div data-list style="max-height:240px;overflow:auto"></div><p class="muted">Os selecionados usarão a modalidade e as datas informadas abaixo. Tema e escopo devem ser preenchidos individualmente.</p>';
   const input=target.querySelector('input'),results=target.querySelector('[data-list]'),count=target.querySelector('[data-count]');
   const update=()=>{count.textContent=chosen.size+' selecionado(s)';const single=chosen.size===1?[...chosen.values()][0]:null; $('ac-name').required=chosen.size===0;$('ac-email').required=chosen.size===0;if(single){$('ac-name').value=single.name;$('ac-email').value=single.email}else if(chosen.size){$('ac-name').value='';$('ac-email').value=''}};
-  const renderList=()=>{let q=input.value.toLowerCase(),registered=existing();results.replaceChildren();for(const c of contactsCache||[]){if(!(c.name+' '+c.email).toLowerCase().includes(q))continue;let label=document.createElement('label'),check=document.createElement('input');label.style.display='block';check.type='checkbox';check.checked=chosen.has(c.email);check.disabled=registered.has(c.email);check.onchange=()=>{if(check.checked)chosen.set(c.email,c);else chosen.delete(c.email);update()};label.append(check,document.createTextNode(' '+c.name+' · '+c.email+(check.disabled?' (já cadastrado)':'')));results.append(label)}update()};
+  const renderList=()=>{let q=input.value.toLowerCase(),registered=existing();results.replaceChildren();for(const c of contactsCache||[]){if(!(c.name+' '+c.email).toLowerCase().includes(q))continue;let label=document.createElement('label'),check=document.createElement('input');label.style.display='block';check.type='checkbox';check.checked=chosen.has(c.email);check.disabled=false;check.onchange=()=>{if(check.checked)chosen.set(c.email,c);else chosen.delete(c.email);update()};label.append(check,document.createTextNode(' '+c.name+' · '+c.email+(registered.has(c.email)?' (possui vínculo)':'')));results.append(label)}update()};
   input.oninput=renderList;target.querySelector('[data-refresh]').onclick=()=>load(true);renderList();
  }
  async function load(refresh=false){

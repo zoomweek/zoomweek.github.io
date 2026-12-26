@@ -1,6 +1,7 @@
-import { initAcademic } from './academic.js?v=20261226-5';
-import { setupRoles, isAdmin, canTeach, emailKey } from './roles.js?v=20261226-4';
-import { sharedPath, mergeLegacy, lifecycle, makeLink } from './shared-board.js?v=20261226-4';
+import { initAcademic } from './academic.js?v=20261226-6';
+import { setupRoles, isAdmin, canTeach, emailKey, claimFaculty } from './roles.js?v=20261226-6';
+import { sharedPath, mergeLegacy, lifecycle, makeLink } from './shared-board.js?v=20261226-6';
+import { canManage, relationLabel, validID } from './faculty.js?v=20261226-6';
 const firebaseConfig = {
   apiKey: "AIzaSyAVrDgtkpYNmJ5zAN6VdYtOetcaLQkLr34",
   authDomain: "taskly-d8533.firebaseapp.com",
@@ -81,22 +82,38 @@ try{
     showGate('Carregando seu quadro…',false,true);
     const token=epoch, params=new URLSearchParams(location.search);let owner=params.get('mentor'),id=params.get('student');
     const explicitBoard=params.get('workspace')==='orientation';
-    let chosen=null;
+    let chosen=null,studentLinks=[];
+    // Verify faculty invitation before loading an explicitly shared professor workspace.
+    const invited=await claimFaculty(sdk,database,user);
+    let manual=false;try{manual=(await dbMod.get(dbMod.ref(database,'roles/'+user.uid))).val()==='professor'}catch{}
+    const teacher=isAdmin(user)||invited||manual;
+    if(epoch!==token)return;
     if(user.emailVerified){
-      const candidates=[];if(owner&&id)candidates.push([owner,id]);
-      try{const idx=(await dbMod.get(dbMod.ref(database,'studentIndex/'+emailKey(user.email)))).val();for(const [o,items] of Object.entries(idx?.links||{}))for(const i of Object.keys(items||{}))candidates.push([o,i])}catch{}
-      for(const [o,i] of candidates){if(!/^[A-Za-z0-9_-]{1,128}$/.test(o)||!/^[A-Za-z0-9_-]{1,128}$/.test(i))continue;try{const p=(await dbMod.get(dbMod.ref(database,'mentorships/'+o+'/'+i))).val();if(p?.name&&p.email===user.email){chosen={owner:o,id:i,p};if(lifecycle(p)==='active')break}}catch{}}
-      if(chosen&&!explicitBoard){owner=chosen.owner;id=chosen.id}
+      const candidates=new Map();if(validID(owner)&&validID(id))candidates.set(owner+'/'+id,[owner,id]);
+      try{const idx=(await dbMod.get(dbMod.ref(database,'studentIndex/'+emailKey(user.email)))).val();for(const [o,items] of Object.entries(idx?.links||{}))for(const i of Object.keys(items||{}))if(validID(o)&&validID(i))candidates.set(o+'/'+i,[o,i])}catch{}
+      const found=await Promise.all([...candidates.values()].map(async ([o,i])=>{try{const p=(await dbMod.get(dbMod.ref(database,'mentorships/'+o+'/'+i))).val();return p?.name&&p.email===user.email?{owner:o,id:i,p}:null}catch{return null}}));
+      studentLinks=found.filter(Boolean);
+      // Explicit student link always wins, even when it is historical. Teachers default to their own board.
+      chosen=studentLinks.find(x=>x.owner===owner&&x.id===id)||(!explicitBoard&&!teacher&&!params.has('mentor')?(studentLinks.find(x=>lifecycle(x.p)==='active')||studentLinks[0]):null);
+      if(chosen){owner=chosen.owner;id=chosen.id}
     }
+    if(epoch!==token)return;
     let path='users/'+user.uid+'/board';
     if((explicitBoard||chosen)&&/^[A-Za-z0-9_-]{1,128}$/.test(owner||'')&&/^[A-Za-z0-9_-]{1,128}$/.test(id||'')){
      try{
       const p=(await dbMod.get(dbMod.ref(database,'mentorships/'+owner+'/'+id))).val();
       if(!p?.name)throw Error('Orientação indisponível');
       if(epoch!==token)return;
-      sharedMode=true;sharedProfile=p;path=sharedPath(owner,id);readOnly=user.uid!==owner&&lifecycle(p)!=='active';
-      const notice=$('workspaceNotice');notice.hidden=false;notice.textContent='Quadro compartilhado · '+p.name+(readOnly?' · Histórico somente para consulta':' · Visível ao estudante e ao orientador')+' · ';
-      const back=document.createElement('a');back.href=makeLink(owner,id);back.textContent='Voltar à orientação';const personal=document.createElement('a');personal.href=location.pathname;personal.textContent='Meu quadro pessoal';if(user.uid===owner)notice.append(back,document.createTextNode(' · '),personal);else notice.append(document.createTextNode('As atividades deste quadro são visíveis ao seu orientador.'));
+      sharedMode=true;sharedProfile=p;path=sharedPath(owner,id);const manager=teacher&&canManage(user,owner,p);readOnly=!manager&&lifecycle(p)!=='active';
+      const notice=$('workspaceNotice');notice.hidden=false;notice.textContent='Quadro compartilhado · '+p.name+(readOnly?' · Histórico somente para consulta':' · Visível ao estudante e aos professores deste vínculo')+' · ';
+      const back=document.createElement('a');back.href=makeLink(owner,id);back.textContent='Voltar à orientação';const personal=document.createElement('a');personal.href=location.pathname;personal.textContent='Meu quadro pessoal';if(manager)notice.append(back,document.createTextNode(' · '),personal);else {
+       notice.append(document.createTextNode('As atividades são visíveis aos professores deste vínculo.'));
+       if(studentLinks.length>1){
+         const picker=document.createElement('select');picker.setAttribute('aria-label','Alternar vínculo acadêmico');picker.style.width='auto';
+         for(const x of studentLinks){const option=document.createElement('option');option.value=makeLink(x.owner,x.id,true);option.textContent=relationLabel({...x.p,lifecycle:lifecycle(x.p)});option.selected=x.owner===owner&&x.id===id;picker.append(option)}
+         picker.onchange=()=>{if((pending||writing||conflict)&&!confirm('Há alterações pendentes. Trocar de vínculo mesmo assim?')){picker.value=makeLink(owner,id,true);return}location.href=picker.value};notice.append(document.createTextNode(' · '),picker);
+       }
+      }
       if(readOnly){document.body.dataset.sharedReadonly='true';for(const id of ['board','sidebar','themeBtn','importBtn','renameBoard','newList'])$(id).inert=true;}
       // One canonical board; import historical tasks once, preserving IDs, without overwriting concurrent edits.
       if(!readOnly)await dbMod.runTransaction(dbMod.ref(database,path),raw=>{
@@ -106,13 +123,13 @@ try{
       },{applyLocally:false});
      }catch(e){
       if(epoch!==token)return;console.warn('Quadro de orientação:',e);
-      if(chosen){roles.attach(user);showGate('Não foi possível carregar seu Kanban de orientação. Recarregue a página ou confira a conta utilizada.',false,true);return}
+      if(chosen||explicitBoard){roles.attach(user);showGate('Não foi possível carregar seu Kanban de orientação. Recarregue a página ou confira a conta utilizada.',false,true);return}
       sharedMode=false;sharedProfile=null;readOnly=false;delete document.body.dataset.sharedReadonly;path='users/'+user.uid+'/board';
       const notice=$('workspaceNotice');notice.hidden=false;notice.textContent='Não foi possível abrir o quadro compartilhado com '+user.email+'. Você está no seu quadro pessoal.';
      }
     }
     if(epoch!==token)return;
-    roles.attach(user);$('agendaView').hidden=sharedMode&&user.uid===owner;
+    roles.attach(user);$('agendaView').hidden=sharedMode&&sharedProfile?.email!==user.email;
     current=dbMod.ref(database,path);
     unsubscribe=dbMod.onValue(current,snap=>{if(epoch!==token)return;try{receive(record(snap.val()))}catch(e){showGate('O quadro salvo está em formato incompatível. Nenhum dado foi modificado.',false,true)}},e=>{if(epoch!==token)return;showGate('Acesso ao banco negado. Confira as regras do Realtime Database.',false,true);console.error(e)});
   });

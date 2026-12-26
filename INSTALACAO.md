@@ -36,3 +36,13 @@ O código foi validado por node --check, inspeção estática e verificação do
 - O estudante conserva a leitura em situações não ativas; somente o orientador pode editar. Aplique as novas restrições ao servidor antes de liberar a interface. Preserve todas as demais regras publicadas.
 - Trajetória: quantidades, médias de dias por modalidade para registros com datas válidas, e artigos publicados cadastrados (eventos, não deduplicados). 
 - Validação local: sintaxe JS e testes simulados de renderização e bloqueio de ações do egresso; ainda é necessário testar as regras no simulador Firebase e o fluxo real com contas de teste.
+
+## Múltiplos vínculos e professores convidados (2026-12-26)
+
+- Publique as regras atualizadas do Realtime Database **antes** de liberar os convites. As regras mantêm os caminhos antigos; não há migração destrutiva.
+- `mentorships/{owner}/{id}`: cada vínculo acadêmico tem ID próprio, independentemente do e-mail do aluno. Modalidade inclui Extensão. Os vínculos históricos continuam separados e o estudante alterna entre os Kanbans.
+- `advisorRole`, `ownerName`, `partnerEmail`, `partnerName`: indicam o responsável que cadastrou o vínculo e o outro professor. Somente quem cadastrou pode alterar a composição da orientação. O outro professor tem acesso acadêmico ao registro compartilhado, inclusive ao Kanban, mas não a outros vínculos ou dados privados.
+- `facultyInvites`: administrador autoriza o e-mail exato, antes ou depois do primeiro login. `facultyClaims`: conta Google verificada comprova o convite; o banco verifica se ele continua ativo em cada operação. Revogar convite não retira eventual concessão manual de professor; para retirar ambos, use o papel Usuário na Administração.
+- `facultyLinks`: índice de vínculos compartilhados, consultável apenas pelo próprio destinatário. A regra do registro acadêmico é a autoridade de acesso, não o índice. O vínculo deve estar atribuído ao professor convidado.
+- Cada professor conserva seu quadro pessoal, agenda e anotações privadas. Os alunos não ganham um quadro privado adicional. A revogação não apaga registros.
+- Testes de regressão de lógica e estrutura: `node --test tests/access.test.mjs`. Eles verificam expressões da regra com snapshots locais simulados, não substituem o simulador oficial ou o teste com contas distintas no Firebase.

@@ -19,18 +19,18 @@
           }
         },
         "mentoring": {
-          ".read": "(auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $uid",
-          ".write": "(auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $uid"
+          ".read": "(auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && auth.uid === $uid",
+          ".write": "(auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && auth.uid === $uid"
         }
       }
     },
     "mentorships": {
       "$owner": {
-        ".read": "((auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $owner)",
+        ".read": "((auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && auth.uid === $owner)",
         "$student": {
-          ".read": "((auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $owner) || (auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val())",
-          ".write": "((auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $owner)",
-          ".validate": "newData.hasChildren(['name','email','level','start','end']) && newData.child('email').isString() && newData.child('name').isString() && (newData.child('lifecycle').val() !== 'completed' || (newData.child('completion').hasChildren(['date','title']) && newData.child('completion/date').isString() && newData.child('completion/title').isString()))",
+          ".read": "((auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && auth.uid === $owner) || (auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val()) || ((auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && data.child('partnerEmail').val() === auth.token.email)",
+          ".write": "((auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && auth.uid === $owner) || (((auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && data.child('partnerEmail').val() === auth.token.email) && newData.exists() && newData.child('email').val() === data.child('email').val() && newData.child('partnerEmail').val() === data.child('partnerEmail').val() && newData.child('partnerName').val() === data.child('partnerName').val() && newData.child('advisorRole').val() === data.child('advisorRole').val() && newData.child('ownerName').val() === data.child('ownerName').val())",
+          ".validate": "newData.hasChildren(['name','email','level','start','end']) && newData.child('email').isString() && newData.child('name').isString() && (newData.child('lifecycle').val() !== 'completed' || (newData.child('completion').hasChildren(['date','title']) && newData.child('completion/date').isString() && newData.child('completion/title').isString())) && (!newData.child('partnerEmail').exists() || newData.child('partnerEmail').val() !== newData.child('email').val())",
           "tasks": {
             "$task": {
               ".write": "((root.child('mentorships').child($owner).child($student).child('lifecycle').val() === 'active') || (!root.child('mentorships').child($owner).child($student).child('lifecycle').exists() && root.child('mentorships').child($owner).child($student).child('archived').val() !== true)) && ((auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val()) && ((!data.exists() && newData.child('createdBy').val() === auth.uid) || (data.exists() && data.child('createdBy').val() === auth.uid && (!newData.exists() || newData.child('createdBy').val() === auth.uid)) || (data.exists() && newData.exists() && newData.child('createdBy').val() === data.child('createdBy').val() && newData.child('title').val() === data.child('title').val() && newData.child('description').val() === data.child('description').val() && newData.child('due').val() === data.child('due').val())))",
@@ -154,6 +154,18 @@
             "$other": {
               ".validate": false
             }
+          },
+          "advisorRole": {
+            ".validate": "newData.val() === 'advisor' || newData.val() === 'coadvisor'"
+          },
+          "partnerEmail": {
+            ".validate": "newData.isString() && newData.val().length <= 320"
+          },
+          "partnerName": {
+            ".validate": "newData.isString() && newData.val().length <= 300"
+          },
+          "ownerName": {
+            ".validate": "newData.isString() && newData.val().length <= 300"
           }
         }
       }
@@ -190,13 +202,63 @@
       "$key": {
         ".read": "auth != null && auth.token.email_verified === true && auth.token.email === data.child('email').val()",
         "email": {
-          ".write": "(auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && newData.exists() && (!data.exists() || newData.val() === data.val())",
+          ".write": "(auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && newData.exists() && (!data.exists() || newData.val() === data.val())",
           ".validate": "newData.isString() && newData.val().length <= 320"
         },
         "links": {
           "$owner": {
             "$student": {
-              ".write": "((auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $owner) && (!newData.exists() || (newData.val() === true && root.child('mentorships').child($owner).child($student).child('email').val() === root.child('studentIndex').child($key).child('email').val()))",
+              ".write": "((auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && auth.uid === $owner) && (!newData.exists() || (newData.val() === true && root.child('mentorships').child($owner).child($student).child('email').val() === root.child('studentIndex').child($key).child('email').val()))",
+              ".validate": "newData.val() === true"
+            }
+          }
+        }
+      }
+    },
+    "facultyInvites": {
+      ".read": "(auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br')",
+      "$key": {
+        ".read": "auth != null && auth.token.email_verified === true && data.child('email').val() === auth.token.email",
+        ".write": "(auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br')",
+        ".validate": "newData.hasChildren(['email','active','created']) && newData.child('email').isString() && newData.child('email').val().length <= 320 && newData.child('active').isBoolean() && newData.child('created').isString() && (!data.exists() || newData.child('email').val() === data.child('email').val())",
+        "email": {
+          ".validate": "newData.isString()"
+        },
+        "active": {
+          ".validate": "newData.isBoolean()"
+        },
+        "created": {
+          ".validate": "newData.isString()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "facultyClaims": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && auth.token.email_verified === true && newData.child('key').isString() && root.child('facultyInvites').child(newData.child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(newData.child('key').val()).child('active').val() === true",
+        ".validate": "newData.hasChildren(['key'])",
+        "key": {
+          ".validate": "newData.isString()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "facultyLinks": {
+      "$key": {
+        ".read": "auth != null && auth.token.email_verified === true && data.child('email').val() === auth.token.email",
+        "email": {
+          ".write": "(auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && newData.exists() && (!data.exists() || newData.val() === data.val())",
+          ".validate": "newData.isString() && newData.val().length <= 320"
+        },
+        "links": {
+          "$owner": {
+            "$student": {
+              ".write": "(auth != null && auth.token.email_verified === true && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor' || (root.child('facultyClaims').child(auth.uid).child('key').isString() && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('email').val() === auth.token.email && root.child('facultyInvites').child(root.child('facultyClaims').child(auth.uid).child('key').val()).child('active').val() === true))) && auth.uid === $owner && (!newData.exists() || (newData.val() === true && root.child('mentorships').child($owner).child($student).child('partnerEmail').val() === root.child('facultyLinks').child($key).child('email').val()))",
               ".validate": "newData.val() === true"
             }
           }
