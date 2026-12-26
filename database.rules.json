@@ -94,6 +94,66 @@
             "$other": {
               ".validate": false
             }
+          },
+          "topic": {
+            ".write": "(auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val()) && (root.child('mentorships').child($owner).child($student).child('lifecycle').val() === 'active' || (!root.child('mentorships').child($owner).child($student).child('lifecycle').exists() && root.child('mentorships').child($owner).child($student).child('archived').val() !== true))",
+            ".validate": "newData.isString() && newData.val().length <= 40000"
+          },
+          "contributions": {
+            ".write": "(auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val()) && (root.child('mentorships').child($owner).child($student).child('lifecycle').val() === 'active' || (!root.child('mentorships').child($owner).child($student).child('lifecycle').exists() && root.child('mentorships').child($owner).child($student).child('archived').val() !== true))",
+            ".validate": "newData.isString() && newData.val().length <= 40000"
+          },
+          "products": {
+            ".write": "(auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val()) && (root.child('mentorships').child($owner).child($student).child('lifecycle').val() === 'active' || (!root.child('mentorships').child($owner).child($student).child('lifecycle').exists() && root.child('mentorships').child($owner).child($student).child('archived').val() !== true))",
+            ".validate": "newData.isString() && newData.val().length <= 40000"
+          },
+          "literature": {
+            ".write": "(auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val()) && (root.child('mentorships').child($owner).child($student).child('lifecycle').val() === 'active' || (!root.child('mentorships').child($owner).child($student).child('lifecycle').exists() && root.child('mentorships').child($owner).child($student).child('archived').val() !== true))",
+            "criteria": {
+              "$id": {
+                ".validate": "newData.hasChildren(['name'])",
+                "name": {
+                  ".validate": "newData.isString() && newData.val().length <= 1000"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "references": {
+              "$id": {
+                ".validate": "newData.hasChildren(['name','url','proposal','strengths','limitations'])",
+                "name": {
+                  ".validate": "newData.isString() && newData.val().length <= 40000"
+                },
+                "url": {
+                  ".validate": "newData.isString() && newData.val().length <= 40000"
+                },
+                "proposal": {
+                  ".validate": "newData.isString() && newData.val().length <= 40000"
+                },
+                "strengths": {
+                  ".validate": "newData.isString() && newData.val().length <= 40000"
+                },
+                "limitations": {
+                  ".validate": "newData.isString() && newData.val().length <= 40000"
+                },
+                "values": {
+                  "$criterion": {
+                    ".validate": "newData.isString() && newData.val().length <= 40000"
+                  }
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "synthesis": {
+              ".validate": "newData.isString() && newData.val().length <= 100000"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         }
       }

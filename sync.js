@@ -1,4 +1,4 @@
-import { initAcademic } from './academic.js?v=20261226-4';
+import { initAcademic } from './academic.js?v=20261226-5';
 import { setupRoles, isAdmin, canTeach, emailKey } from './roles.js?v=20261226-4';
 import { sharedPath, mergeLegacy, lifecycle, makeLink } from './shared-board.js?v=20261226-4';
 const firebaseConfig = {
