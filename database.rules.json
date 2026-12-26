@@ -14,7 +14,71 @@
           "payload": {
             ".validate": "newData.isString() && newData.val().length <= 8000000"
           },
-          "$other": { ".validate": false }
+          "$other": {
+            ".validate": false
+          }
+        },
+        "mentoring": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      }
+    },
+    "mentorships": {
+      "$owner": {
+        ".read": "auth != null && auth.uid === $owner",
+        "$student": {
+          ".read": "(auth != null && auth.uid === $owner) || (auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val())",
+          ".write": "auth != null && auth.uid === $owner",
+          ".validate": "newData.hasChildren(['name','email','level','start','end']) && newData.child('email').isString() && newData.child('name').isString()",
+          "tasks": {
+            "$task": {
+              ".write": "(auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val()) && ((!data.exists() && newData.child('createdBy').val() === auth.uid) || (data.exists() && data.child('createdBy').val() === auth.uid && (!newData.exists() || newData.child('createdBy').val() === auth.uid)) || (data.exists() && newData.exists() && newData.child('createdBy').val() === data.child('createdBy').val() && newData.child('title').val() === data.child('title').val() && newData.child('description').val() === data.child('description').val() && newData.child('due').val() === data.child('due').val()))",
+              ".validate": "newData.hasChildren(['title','description','due','status','createdBy','updated']) && newData.child('status').isString() && (newData.child('status').val() === 'planned' || newData.child('status').val() === 'progress' || newData.child('status').val() === 'done') && newData.child('title').isString() && newData.child('description').isString() && newData.child('due').isString() && newData.child('createdBy').isString() && newData.child('updated').isString()",
+              "title": {
+                ".validate": "newData.isString() && newData.val().length <= 1000"
+              },
+              "description": {
+                ".validate": "newData.isString() && newData.val().length <= 20000"
+              },
+              "due": {
+                ".validate": "newData.isString()"
+              },
+              "status": {
+                ".validate": "newData.isString()"
+              },
+              "createdBy": {
+                ".validate": "newData.isString()"
+              },
+              "updated": {
+                ".validate": "newData.isString()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "studentNotes": {
+            "$note": {
+              ".write": "(auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val()) && ((!data.exists() && newData.child('createdBy').val() === auth.uid) || (data.exists() && data.child('createdBy').val() === auth.uid && (!newData.exists() || newData.child('createdBy').val() === auth.uid)))",
+              ".validate": "newData.hasChildren(['title','date','text','createdBy']) && newData.child('title').isString() && newData.child('date').isString() && newData.child('text').isString() && newData.child('createdBy').isString()",
+              "title": {
+                ".validate": "newData.isString() && newData.val().length <= 1000"
+              },
+              "date": {
+                ".validate": "newData.isString()"
+              },
+              "text": {
+                ".validate": "newData.isString() && newData.val().length <= 40000"
+              },
+              "createdBy": {
+                ".validate": "newData.isString()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
         }
       }
     }
