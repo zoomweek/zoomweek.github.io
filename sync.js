@@ -1,4 +1,4 @@
-import { initAcademic } from './academic.js';
+import { initAcademic } from './academic.js?v=20261226-3';
 const firebaseConfig = {
   apiKey: "AIzaSyAVrDgtkpYNmJ5zAN6VdYtOetcaLQkLr34",
   authDomain: "taskly-d8533.firebaseapp.com",
