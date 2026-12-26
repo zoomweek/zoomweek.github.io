@@ -19,17 +19,17 @@
           }
         },
         "mentoring": {
-          ".read": "auth != null && auth.uid === $uid",
-          ".write": "auth != null && auth.uid === $uid"
+          ".read": "(auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $uid",
+          ".write": "(auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $uid"
         }
       }
     },
     "mentorships": {
       "$owner": {
-        ".read": "auth != null && auth.uid === $owner",
+        ".read": "((auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $owner)",
         "$student": {
-          ".read": "(auth != null && auth.uid === $owner) || (auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val())",
-          ".write": "auth != null && auth.uid === $owner",
+          ".read": "((auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $owner) || (auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val())",
+          ".write": "((auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $owner)",
           ".validate": "newData.hasChildren(['name','email','level','start','end']) && newData.child('email').isString() && newData.child('name').isString() && (newData.child('lifecycle').val() !== 'completed' || (newData.child('completion').hasChildren(['date','title']) && newData.child('completion/date').isString() && newData.child('completion/title').isString()))",
           "tasks": {
             "$task": {
@@ -81,6 +81,64 @@
           },
           "lifecycle": {
             ".validate": "newData.isString() && (newData.val() === 'active' || newData.val() === 'suspended' || newData.val() === 'completed' || newData.val() === 'withdrawn' || newData.val() === 'cancelled' || newData.val() === 'archived')"
+          },
+          "board": {
+            ".write": "(auth != null && auth.token.email_verified === true && auth.token.email === root.child('mentorships').child($owner).child($student).child('email').val()) && (root.child('mentorships').child($owner).child($student).child('lifecycle').val() === 'active' || (!root.child('mentorships').child($owner).child($student).child('lifecycle').exists() && root.child('mentorships').child($owner).child($student).child('archived').val() !== true)) && newData.exists()",
+            ".validate": "newData.hasChildren(['rev', 'payload']) && newData.child('rev').val() === (data.exists() ? data.child('rev').val() + 1 : 1)",
+            "rev": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0"
+            },
+            "payload": {
+              ".validate": "newData.isString() && newData.val().length <= 8000000"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    },
+    "roles": {
+      ".read": "(auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br')",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "(auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br')",
+        ".validate": "newData.val() === 'user' || newData.val() === 'professor'"
+      }
+    },
+    "accounts": {
+      ".read": "(auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br')",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && auth.token.email_verified === true && newData.exists()",
+        ".validate": "newData.hasChildren(['email','name','lastAccess']) && newData.child('email').val() === auth.token.email && newData.child('name').isString() && newData.child('name').val().length <= 300 && newData.child('lastAccess').isNumber() && newData.child('lastAccess').val() >= now - 60000 && newData.child('lastAccess').val() <= now + 10000",
+        "email": {
+          ".validate": "newData.isString()"
+        },
+        "name": {
+          ".validate": "newData.isString()"
+        },
+        "lastAccess": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "studentIndex": {
+      "$key": {
+        ".read": "auth != null && auth.token.email_verified === true && auth.token.email === data.child('email').val()",
+        "email": {
+          ".write": "(auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && newData.exists() && (!data.exists() || newData.val() === data.val())",
+          ".validate": "newData.isString() && newData.val().length <= 320"
+        },
+        "links": {
+          "$owner": {
+            "$student": {
+              ".write": "((auth != null && ((auth != null && auth.token.email_verified === true && auth.token.email === 'silvioquincozes@unipampa.edu.br') || root.child('roles').child(auth.uid).val() === 'professor')) && auth.uid === $owner) && (!newData.exists() || (newData.val() === true && root.child('mentorships').child($owner).child($student).child('email').val() === root.child('studentIndex').child($key).child('email').val()))",
+              ".validate": "newData.val() === true"
+            }
           }
         }
       }

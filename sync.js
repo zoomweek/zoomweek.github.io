@@ -1,4 +1,6 @@
-import { initAcademic } from './academic.js?v=20261226-3';
+import { initAcademic } from './academic.js?v=20261226-4';
+import { setupRoles, isAdmin, canTeach, emailKey } from './roles.js?v=20261226-4';
+import { sharedPath, mergeLegacy, lifecycle, makeLink } from './shared-board.js?v=20261226-4';
 const firebaseConfig = {
   apiKey: "AIzaSyAVrDgtkpYNmJ5zAN6VdYtOetcaLQkLr34",
   authDomain: "taskly-d8533.firebaseapp.com",
@@ -11,14 +13,15 @@ const firebaseConfig = {
 const $=id=>document.getElementById(id), board=window.zoomBoard;
 const gate=$('authGate'), login=$('googleLogin'), message=$('authMessage');
 const status=$('syncStatus'), retry=$('syncRetry'), resolve=$('syncResolve');
+let readOnly=false, sharedMode=false, sharedProfile=null;
 let auth, sdk, current, epoch=0, unsubscribe=null, deferred=undefined, base=null, pending=null, writing=false, ready=false, conflict=false, connected=false;
 function say(text,state=''){status.textContent=text;status.dataset.state=state}
 function lock(on){gate.hidden=!on;for(const el of [document.querySelector('header'),$('syncBar'),$('shell'),$('exportMenu')])el.inert=on}
 function showGate(text,canLogin=false,canExit=false){lock(true);message.textContent=text;login.disabled=!canLogin;login.hidden=canExit;$('gateLogout').hidden=!canExit}
 function record(v){if(v===null)return null;if(!v||!Number.isInteger(v.rev)||v.rev<1||typeof v.payload!=='string')throw Error('Registro inválido');let parsed=JSON.parse(v.payload);if(!board.validate(parsed))throw Error('Quadro inválido');return {rev:v.rev,payload:v.payload,parsed}}
 function same(a,b){return (a?.rev||0)===(b?.rev||0)&&(a?.payload||null)===(b?.payload||null)}
-function applyRemote(r,animate=true){base=r;deferred=undefined;board.replace(r?JSON.parse(r.payload):board.initial(),animate)}
-function refreshStatus(){retry.hidden=true;resolve.hidden=true;if(conflict){resolve.hidden=false;say('Conflito de edição · alterações locais ainda não enviadas','error');return}if(!ready)return;if(pending||writing){say(connected?'Sincronizando…':'Sem conexão · alterações pendentes','warn');return}say(connected?'Sincronizado com sua conta':'Sem conexão',''+(connected?'ok':'warn'))}
+function applyRemote(r,animate=true){base=r;deferred=undefined;board.replace(r?JSON.parse(r.payload):sharedProfile?mergeLegacy(null,sharedProfile,board.initial):board.initial(),animate)}
+function refreshStatus(){retry.hidden=true;resolve.hidden=true;if(conflict){resolve.hidden=false;say('Conflito de edição · alterações locais ainda não enviadas','error');return}if(!ready)return;if(readOnly){say('Histórico compartilhado · somente leitura','ok');return}if(pending||writing){say(connected?'Sincronizando…':'Sem conexão · alterações pendentes','warn');return}say(connected?'Sincronizado com sua conta':'Sem conexão',''+(connected?'ok':'warn'))}
 function receive(r){
   if(!ready){applyRemote(r,false);ready=true;lock(false);refreshStatus();return}
   if(same(r,base))return;
@@ -29,7 +32,7 @@ function receive(r){
 }
 function applyDeferred(){if(!ready||writing||pending||conflict||board.busy()||deferred===undefined)return;applyRemote(deferred);refreshStatus()}
 async function flush(){
-  if(!ready||writing||conflict||!pending||!connected||!current)return;
+  if(readOnly||!ready||writing||conflict||!pending||!connected||!current)return;
   const token=epoch, target=current, payload=pending, expected=base;writing=true;refreshStatus();
   try {
     // A server-side transaction checks the last version we actually saw.
@@ -50,7 +53,7 @@ async function flush(){
   refreshStatus();if(pending)void flush()
 }
 window.zoomSync={save(value){
-  if(!ready)return;pending=JSON.stringify(value);if(deferred!==undefined&&!same(deferred,base)&&!writing)conflict=true;refreshStatus();if(!conflict)void flush()
+  if(!ready||readOnly)return;if(sharedProfile&&base?.parsed?.legacyTasks){value.legacyTasks=[...new Set([...(value.legacyTasks||[]),...base.parsed.legacyTasks])]}pending=JSON.stringify(value);if(deferred!==undefined&&!same(deferred,base)&&!writing)conflict=true;refreshStatus();if(!conflict)void flush()
 },applyDeferred};
 retry.onclick=()=>{retry.hidden=true;void flush()};
 resolve.onclick=()=>{
@@ -67,14 +70,50 @@ try{
   const app=appMod.initializeApp(firebaseConfig),database=dbMod.getDatabase(app);
   auth=authMod.getAuth(app);
   const academic=initAcademic({sdk,database,auth});
-  login.onclick=async()=>{login.disabled=true;message.textContent='Abrindo login Google…';try{await authMod.signInWithPopup(auth,new authMod.GoogleAuthProvider())}catch(e){message.textContent=e.code==='auth/unauthorized-domain'?'Domínio não autorizado. Adicione zoomweek.github.io ao Firebase Authentication.':'Não foi possível entrar. Tente novamente.';login.disabled=false}};
+  let activeUser=null;
+  const roles=setupRoles({sdk,database,auth},role=>{academic.attach(activeUser,role,sharedMode&&sharedProfile?.email!==activeUser?.email);if(sharedMode&&sharedProfile?.email!==activeUser?.email)$('adminView').hidden=true});
+  login.onclick=async()=>{login.disabled=true;message.textContent='Abrindo login Google…';try{const provider=new authMod.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});await authMod.signInWithPopup(auth,provider)}catch(e){message.textContent=e.code==='auth/unauthorized-domain'?'Domínio não autorizado. Adicione zoomweek.github.io ao Firebase Authentication.':'Não foi possível entrar. Tente novamente.';login.disabled=false}};
   dbMod.onValue(dbMod.ref(database,'.info/connected'),snap=>{connected=snap.val()===true;refreshStatus();if(connected&&pending&&!writing&&!conflict)void flush()});
-  authMod.onAuthStateChanged(auth,user=>{
-    academic.attach(user);
-    epoch++;unsubscribe?.();unsubscribe=null;current=null;ready=false;writing=false;conflict=false;base=null;pending=null;deferred=undefined;board.close();board.replace(board.initial(),false);
-    if(!user){showGate('Entre com sua conta Google para acessar seu quadro.',true);return}
+  authMod.onAuthStateChanged(auth,async user=>{
+    epoch++;unsubscribe?.();unsubscribe=null;ready=false;current=null;writing=false;conflict=false;base=null;pending=null;deferred=undefined;readOnly=false;sharedProfile=null;sharedMode=false;activeUser=user;
+    delete document.body.dataset.sharedReadonly;for(const id of ['board','sidebar','themeBtn','importBtn','renameBoard','newList'])$(id).inert=false;$('workspaceNotice').hidden=true;board.close();board.replace(board.initial(),false);
+    if(!user){roles.attach(null);showGate('Entre com sua conta Google para acessar seu quadro.',true);return}
     showGate('Carregando seu quadro…',false,true);
-    const token=epoch;current=dbMod.ref(database,'users/'+user.uid+'/board');
+    const token=epoch, params=new URLSearchParams(location.search);let owner=params.get('mentor'),id=params.get('student');
+    const explicitBoard=params.get('workspace')==='orientation';
+    let chosen=null;
+    if(user.emailVerified){
+      const candidates=[];if(owner&&id)candidates.push([owner,id]);
+      try{const idx=(await dbMod.get(dbMod.ref(database,'studentIndex/'+emailKey(user.email)))).val();for(const [o,items] of Object.entries(idx?.links||{}))for(const i of Object.keys(items||{}))candidates.push([o,i])}catch{}
+      for(const [o,i] of candidates){if(!/^[A-Za-z0-9_-]{1,128}$/.test(o)||!/^[A-Za-z0-9_-]{1,128}$/.test(i))continue;try{const p=(await dbMod.get(dbMod.ref(database,'mentorships/'+o+'/'+i))).val();if(p?.name&&p.email===user.email){chosen={owner:o,id:i,p};if(lifecycle(p)==='active')break}}catch{}}
+      if(chosen&&!explicitBoard){owner=chosen.owner;id=chosen.id}
+    }
+    let path='users/'+user.uid+'/board';
+    if((explicitBoard||chosen)&&/^[A-Za-z0-9_-]{1,128}$/.test(owner||'')&&/^[A-Za-z0-9_-]{1,128}$/.test(id||'')){
+     try{
+      const p=(await dbMod.get(dbMod.ref(database,'mentorships/'+owner+'/'+id))).val();
+      if(!p?.name)throw Error('Orientação indisponível');
+      if(epoch!==token)return;
+      sharedMode=true;sharedProfile=p;path=sharedPath(owner,id);readOnly=user.uid!==owner&&lifecycle(p)!=='active';
+      const notice=$('workspaceNotice');notice.hidden=false;notice.textContent='Quadro compartilhado · '+p.name+(readOnly?' · Histórico somente para consulta':' · Visível ao estudante e ao orientador')+' · ';
+      const back=document.createElement('a');back.href=makeLink(owner,id);back.textContent='Voltar à orientação';const personal=document.createElement('a');personal.href=location.pathname;personal.textContent='Meu quadro pessoal';if(user.uid===owner)notice.append(back,document.createTextNode(' · '),personal);else notice.append(document.createTextNode('As atividades deste quadro são visíveis ao seu orientador.'));
+      if(readOnly){document.body.dataset.sharedReadonly='true';for(const id of ['board','sidebar','themeBtn','importBtn','renameBoard','newList'])$(id).inert=true;}
+      // One canonical board; import historical tasks once, preserving IDs, without overwriting concurrent edits.
+      if(!readOnly)await dbMod.runTransaction(dbMod.ref(database,path),raw=>{
+       const old=record(raw),merged=mergeLegacy(old?.parsed,p,board.initial);
+       if(old&&JSON.stringify(merged)===old.payload)return;
+       return {rev:(old?.rev||0)+1,payload:JSON.stringify(merged)};
+      },{applyLocally:false});
+     }catch(e){
+      if(epoch!==token)return;console.warn('Quadro de orientação:',e);
+      if(chosen){roles.attach(user);showGate('Não foi possível carregar seu Kanban de orientação. Recarregue a página ou confira a conta utilizada.',false,true);return}
+      sharedMode=false;sharedProfile=null;readOnly=false;delete document.body.dataset.sharedReadonly;path='users/'+user.uid+'/board';
+      const notice=$('workspaceNotice');notice.hidden=false;notice.textContent='Não foi possível abrir o quadro compartilhado com '+user.email+'. Você está no seu quadro pessoal.';
+     }
+    }
+    if(epoch!==token)return;
+    roles.attach(user);$('agendaView').hidden=sharedMode&&user.uid===owner;
+    current=dbMod.ref(database,path);
     unsubscribe=dbMod.onValue(current,snap=>{if(epoch!==token)return;try{receive(record(snap.val()))}catch(e){showGate('O quadro salvo está em formato incompatível. Nenhum dado foi modificado.',false,true)}},e=>{if(epoch!==token)return;showGate('Acesso ao banco negado. Confira as regras do Realtime Database.',false,true);console.error(e)});
   });
 }catch(e){showGate('Não foi possível conectar ao Firebase. Confira sua conexão e recarregue a página.');console.error(e)}
