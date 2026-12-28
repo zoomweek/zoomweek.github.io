@@ -85,7 +85,8 @@ function renderDetail(p,id){
  if(tab==='links')body='<div class="ac-top"><h2>Links importantes</h2>'+(!student?btn('link','+ Link'):'')+'</div><div class="ac-grid">'+list(p.links).map(v=>'<article class="ac-panel"><h3>'+e(v.title)+'</h3><p class="muted">'+e(v.category)+'</p>'+(safeURL(v.url)?'<a class="ac-link" href="'+e(safeURL(v.url))+'" target="_blank" rel="noopener noreferrer">Abrir link</a>':'')+(!student?'<div class="row">'+btn('link-edit','Editar','data-id="'+e(v.id)+'"')+btn('del-link','Excluir','data-id="'+e(v.id)+'"')+'</div>':'')+'</article>').join('')+'</div>';
  root.innerHTML='<div class="academic-page">'+top+summary+section+'<div class="ac-tabs">'+nav+'</div><div class="ac-list">'+body+'</div></div>';
 }
-function profile(id){let p=shared[id]||{};form(id?'Editar orientando':'Novo orientando',(!id?'<button type="button" class="secondary" id="ac-contacts">Importar dos contatos Google</button><div id="ac-contact-results"></div>':'')+field('Nome','name',p.name,'text',true)+field('E-mail institucional (conta Google)','email',p.email,'email',true)+select('Modalidade','level',['IC','TCC','Mestrado','Doutorado'].map(x=>[x,x]),p.level||'Mestrado')+field('Início','start',p.start||date(),'date',true)+field('Previsão de conclusão','end',p.end,'date',true)+area('Tema','topic',p.topic)+scopeFields(p,false),async f=>{let batch=!id?($('ac-contact-results')?.selectedContacts?.()||[]):[];if(batch.length>1){if(val(f,'end')<val(f,'start'))throw Error('A previsão deve ser posterior ao início.');if(!canTeach(role)||owner!==user.uid)throw Error('Acesso inválido.');let registered=new Set(Object.values(shared).map(p=>String(p.email||'').toLowerCase())),updates={},count=0;for(const c of batch){if(registered.has(c.email))continue;let x=uid();updates[base(x)]={name:c.name,email:c.email,level:val(f,'level'),start:val(f,'start'),end:val(f,'end'),topic:'',contributions:'',products:'',updated:new Date().toISOString()};let k='studentIndex/'+emailKey(c.email);updates[k+'/email']=c.email;updates[k+'/links/'+owner+'/'+x]=true;registered.add(c.email);count++}if(count)await patch('',updates);toast(count+' orientando(s) cadastrado(s).');selected=null;render();return}let x=id||uid();if(!id&&Object.values(shared).some(p=>String(p.email||'').toLowerCase()===val(f,'email').toLowerCase()))throw Error('Este orientando já está cadastrado.');if(val(f,'end')<val(f,'start'))throw Error('A previsão deve ser posterior ao início.');let email=val(f,'email').toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Informe um e-mail válido.');await patch(base(x),{name:val(f,'name'),email,level:val(f,'level'),start:val(f,'start'),end:val(f,'end'),topic:val(f,'topic'),contributions:scopeValue(f,'contributions'),products:scopeValue(f,'products'),updated:new Date().toISOString()});await publishLink(x,email);if(p.email&&p.email!==email)await remove('studentIndex/'+emailKey(p.email)+'/links/'+owner+'/'+x).catch(console.warn);selected=x;tab='timeline';render()});bindScope();if(!id)bindContacts()}
+function contactNameField(p){return '<div class="field ac-contact-name-field"><div class="ac-contact-name-heading"><label for="ac-name" id="ac-name-label">Nome</label><button type="button" id="ac-contacts" class="ac-contact-toggle" aria-expanded="false" aria-controls="ac-contact-results"><span class="ac-contact-google" aria-hidden="true">G</span><span>Contatos Google</span><span class="ac-contact-chevron" aria-hidden="true"></span></button></div><input id="ac-name" name="name" type="text" value="'+e(p.name)+'" placeholder="Nome completo" required><section id="ac-contact-results" class="ac-contact-picker" aria-label="Contatos do Google" hidden></section></div>'}
+function profile(id){let p=shared[id]||{};form(id?'Editar orientando':'Novo orientando',(!id?contactNameField(p):field('Nome','name',p.name,'text',true))+field('E-mail institucional (conta Google)','email',p.email,'email',true)+select('Modalidade','level',['IC','TCC','Mestrado','Doutorado'].map(x=>[x,x]),p.level||'Mestrado')+field('Início','start',p.start||date(),'date',true)+field('Previsão de conclusão','end',p.end,'date',true)+area('Tema','topic',p.topic)+scopeFields(p,false),async f=>{let batch=!id?($('ac-contact-results')?.selectedContacts?.()||[]):[];if(batch.length>1){if(val(f,'end')<val(f,'start'))throw Error('A previsão deve ser posterior ao início.');if(!canTeach(role)||owner!==user.uid)throw Error('Acesso inválido.');let registered=new Set(Object.values(shared).map(p=>String(p.email||'').toLowerCase())),updates={},count=0;for(const c of batch){if(registered.has(c.email))continue;let x=uid();updates[base(x)]={name:c.name,email:c.email,level:val(f,'level'),start:val(f,'start'),end:val(f,'end'),topic:'',contributions:'',products:'',updated:new Date().toISOString()};let k='studentIndex/'+emailKey(c.email);updates[k+'/email']=c.email;updates[k+'/links/'+owner+'/'+x]=true;registered.add(c.email);count++}if(count)await patch('',updates);toast(count+' orientando(s) cadastrado(s).');selected=null;render();return}let x=id||uid(),contact=batch.length===1?batch[0]:null,name=contact?.name||val(f,'name'),email=(contact?.email||val(f,'email')).toLowerCase();if(!id&&Object.values(shared).some(p=>String(p.email||'').toLowerCase()===email))throw Error('Este orientando já está cadastrado.');if(val(f,'end')<val(f,'start'))throw Error('A previsão deve ser posterior ao início.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Informe um e-mail válido.');await patch(base(x),{name,email,level:val(f,'level'),start:val(f,'start'),end:val(f,'end'),topic:val(f,'topic'),contributions:scopeValue(f,'contributions'),products:scopeValue(f,'products'),updated:new Date().toISOString()});await publishLink(x,email);if(p.email&&p.email!==email)await remove('studentIndex/'+emailKey(p.email)+'/links/'+owner+'/'+x).catch(console.warn);selected=x;tab='timeline';render()});bindScope();if(!id)bindContacts()}
 function completionForm(p,id,existing=false){
  const c=p.completion||{};
  form(existing?'Editar conclusão':'Concluir orientação',field('Data efetiva de conclusão','date',c.date||date(),'date',true)+field('Título final','title',c.title||p.topic,'text',true)+area('Publicações e produtos resultantes (compartilhado)','outputs',c.outputs||p.products)+field('Link do repositório institucional','repository',c.repository,'url')+area('Considerações finais (compartilhadas com o aluno)','notes',c.notes)+'<p class="ac-alert">O aluno conservará acesso ao histórico, mas não poderá editar tarefas ou anotações após a conclusão.</p>',async f=>{
@@ -230,29 +231,114 @@ function editReference(p,id){let r=p.literature?.references?.[id]||{},criteria=l
 function exportLiterature(p,tex){let {criteria,refs,synthesis}=litData(p),md=v=>String(v||'').replace(/\|/g,'\\|').replace(/\r?\n/g,' '),t=v=>String(v||'').replace(/[\\{}$&#_%~^]/g,c=>({'\\':'\\textbackslash{}','~':'\\textasciitilde{}','^':'\\textasciicircum{}'}[c]||'\\'+c)),head=['Referência',...criteria.map(c=>c.name)],rows=refs.map(r=>[r.name,...criteria.map(c=>r.values?.[c.id]||'')]);let body;if(tex){body='\\documentclass{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage{hyperref,tabularx}\n\\begin{document}\n\\section{Trabalhos relacionados}\n\\begin{tabularx}{\\textwidth}{'+ 'X'.repeat(head.length)+'}\n'+[head,...rows].map(row=>row.map(t).join(' & ')+' \\\\').join('\n')+'\n\\end{tabularx}\n'+refs.map(r=>'\\subsection{'+t(r.name)+'}\n\\url{'+String(safeURL(r.url)).replace(/[{}\\]/g,encodeURIComponent)+'}\n'+['proposal','strengths','limitations'].map((k,i)=>'\\paragraph{'+['Proposta','Pontos fortes','Limitações'][i]+'} '+t(r[k])).join('\n')).join('\n')+'\n\\section{Síntese e diferencial}\n'+t(synthesis)+'\n\\end{document}\n'}else{body='# Trabalhos relacionados\n\n| '+head.map(md).join(' | ')+' |\n| '+head.map(()=> '---').join(' | ')+' |\n'+rows.map((row,i)=>'| ['+md(row[0])+']('+safeURL(refs[i].url)+') | '+row.slice(1).map(md).join(' | ')+(row.length>1?' |':'')).join('\n')+'\n\n'+refs.map(r=>'## '+r.name+'\n\n'+['proposal','strengths','limitations'].map((k,i)=>'**'+['Proposta','Pontos fortes','Limitações'][i]+':** '+(r[k]||'')).join('\n\n')).join('\n\n')+'\n\n## Síntese e diferencial\n'+synthesis}let url=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='trabalhos-relacionados.'+(tex?'tex':'md');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 let contactsCache=null;
 function bindContacts(){
- const b=$('ac-contacts'),target=$('ac-contact-results');if(!b||!target)return;
- const epoch=session,account=user.uid,mentor=owner;
- const alive=()=>epoch===session&&user?.uid===account&&owner===mentor&&target.isConnected;
- const existing=()=>new Set(Object.values(shared).map(p=>String(p.email||'').toLowerCase()));
- let chosen=new Map();
- function draw(){
+ const toggle=$('ac-contacts'),target=$('ac-contact-results'),name=$('ac-name'),email=$('ac-email'),nameLabel=$('ac-name-label');
+ if(!toggle||!target||!name||!email)return;
+ const emailField=email.closest('.field'),epoch=session,account=user.uid,mentor=owner;
+ const alive=()=>epoch===session&&user?.uid===account&&owner===mentor&&target.isConnected&&dialog.open;
+ const existing=()=>new Set(Object.values(shared).map(p=>String(p.email||'').trim().toLowerCase()));
+ const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ const chosen=new Map();
+ let enabled=false,loading=false,filter='all',query='',manualEmail=email.value;
+ target.innerHTML='<div class="ac-contact-toolbar"><div class="ac-contact-filters" role="group" aria-label="Filtrar contatos"><button type="button" data-filter="all" aria-pressed="true">Todos</button><button type="button" data-filter="available" aria-pressed="false">Disponíveis</button><button type="button" data-filter="selected" aria-pressed="false">Selecionados</button></div><button type="button" class="ac-contact-refresh" data-refresh title="Atualizar contatos" aria-label="Atualizar contatos"><span aria-hidden="true">↻</span> Atualizar</button></div><div class="ac-contact-meta"><span data-total></span><span data-count role="status"></span></div><div data-error class="ac-contact-error" role="alert" hidden></div><div data-list class="ac-contact-list" role="group" aria-label="Resultados encontrados"></div><div class="ac-contact-footer"><button type="button" class="ac-contact-clear" data-clear hidden>Limpar seleção</button><span data-batch-note class="ac-contact-note" hidden>Modalidade e datas em comum para todos.</span><button type="button" class="ac-contact-done" data-done>Concluir</button></div>';
+ const list=target.querySelector('[data-list]'),count=target.querySelector('[data-count]'),total=target.querySelector('[data-total]'),refresh=target.querySelector('[data-refresh]'),error=target.querySelector('[data-error]'),clear=target.querySelector('[data-clear]'),note=target.querySelector('[data-batch-note]'),done=target.querySelector('[data-done]');
+ function drawCount(){
+  const n=chosen.size;
+  count.textContent=n===1?'1 selecionado':n+' selecionados';
+  clear.hidden=n===0;note.hidden=n<2;
+  toggle.classList.toggle('has-selection',n>0);
+  toggle.querySelector('span:nth-child(2)').textContent=n?'Contatos Google · '+n:'Contatos Google';
+  for(const b of target.querySelectorAll('[data-filter]'))b.setAttribute('aria-pressed',String(b.dataset.filter===filter));
+ }
+ function fieldsAfterSelection(previous){
+  const n=chosen.size,single=n===1?[...chosen.values()][0]:null;
+  if(previous===0&&n>0)manualEmail=email.value;
+  name.required=n===0;email.required=n===0;
+  emailField.hidden=n>1;
+  email.readOnly=enabled&&n===1;
+  if(single)email.value=single.email;
+  else if(n>1)email.value='';
+  else if(previous>0)email.value=manualEmail;
+  drawCount();
+ }
+ function drawList(){
   if(!alive())return;
-  target.innerHTML='<input placeholder="Buscar nome ou e-mail" aria-label="Buscar contato"><div class="row"><button type="button" class="secondary" data-refresh>Atualizar contatos</button><span data-count></span></div><div data-list style="max-height:240px;overflow:auto"></div><p class="muted">Os selecionados usarão a modalidade e as datas informadas abaixo. Tema e escopo devem ser preenchidos individualmente.</p>';
-  const input=target.querySelector('input'),results=target.querySelector('[data-list]'),count=target.querySelector('[data-count]');
-  const update=()=>{count.textContent=chosen.size+' selecionado(s)';const single=chosen.size===1?[...chosen.values()][0]:null; $('ac-name').required=chosen.size===0;$('ac-email').required=chosen.size===0;if(single){$('ac-name').value=single.name;$('ac-email').value=single.email}else if(chosen.size){$('ac-name').value='';$('ac-email').value=''}};
-  const renderList=()=>{let q=input.value.toLowerCase(),registered=existing();results.replaceChildren();for(const c of contactsCache||[]){if(!(c.name+' '+c.email).toLowerCase().includes(q))continue;let label=document.createElement('label'),check=document.createElement('input');label.style.display='block';check.type='checkbox';check.checked=chosen.has(c.email);check.disabled=registered.has(c.email);check.onchange=()=>{if(check.checked)chosen.set(c.email,c);else chosen.delete(c.email);update()};label.append(check,document.createTextNode(' '+c.name+' · '+c.email+(check.disabled?' (já cadastrado)':'')));results.append(label)}update()};
-  input.oninput=renderList;target.querySelector('[data-refresh]').onclick=()=>load(true);renderList();
+  const registered=existing(),term=normalize(query);
+  const previous=chosen.size;for(const id of chosen.keys())if(registered.has(id))chosen.delete(id);
+  if(chosen.size!==previous)fieldsAfterSelection(previous);
+  const source=filter==='selected'?[...chosen.values()]:(contactsCache||[]);
+  const visible=source.filter(c=>(filter!=='available'||!registered.has(c.email))&&(!term||normalize(c.name+' '+c.email).includes(term)));
+  total.textContent=contactsCache?visible.length+(visible.length===1?' contato':' contatos'):'';
+  drawCount();list.replaceChildren();list.setAttribute('aria-busy',String(loading));
+  if(!visible.length){
+   const empty=document.createElement('div');empty.className='ac-contact-empty';
+   empty.textContent=loading&&!contactsCache?'Carregando contatos…':filter==='selected'&&!chosen.size?'Nenhum contato selecionado.':error.hidden?'Nenhum contato encontrado.':'Não foi possível carregar a lista.';
+   list.append(empty);return;
+  }
+  const fragment=document.createDocumentFragment();
+  for(const c of visible){
+   const row=document.createElement('label');row.className='ac-contact-row';
+   const check=document.createElement('input');check.type='checkbox';check.checked=chosen.has(c.email);check.disabled=registered.has(c.email);
+   row.classList.toggle('is-registered',check.disabled);row.classList.toggle('is-selected',check.checked);
+   check.setAttribute('aria-label','Selecionar '+c.name);
+   const info=document.createElement('span');info.className='ac-contact-info';
+   const title=document.createElement('span');title.className='ac-contact-name';title.textContent=c.name;
+   const address=document.createElement('span');address.className='ac-contact-address';address.textContent=c.email;
+   info.append(title,address);row.append(check,info);
+   if(check.disabled){const tag=document.createElement('span');tag.className='ac-contact-registered';tag.textContent='Cadastrado';row.append(tag)}
+   check.onchange=()=>{const previous=chosen.size;if(check.checked)chosen.set(c.email,c);else chosen.delete(c.email);row.classList.toggle('is-selected',check.checked);fieldsAfterSelection(previous);if(filter==='selected')drawList()};
+   fragment.append(row);
+  }
+  list.append(fragment);
  }
- async function load(refresh=false){
-  if(!alive()||b.disabled)return;b.disabled=true;
+ function setEnabled(on){
+  if(enabled===on)return;
+  enabled=on;target.hidden=!on;toggle.setAttribute('aria-expanded',String(on));
+  if(on){
+   if(!chosen.size)query=name.value;
+   nameLabel.textContent='Nome ou e-mail';name.placeholder='Buscar nome ou e-mail nos contatos';name.autocomplete='off';name.readOnly=false;name.value=query;
+   name.required=chosen.size===0;email.required=chosen.size===0;email.readOnly=chosen.size===1;
+   emailField.hidden=chosen.size>1;
+   drawList();name.focus();if(!contactsCache&&!loading)void load();
+  }else{
+   query=name.value;nameLabel.textContent='Nome';name.placeholder='Nome completo';name.autocomplete='name';
+   const n=chosen.size;
+   if(n===1){const c=[...chosen.values()][0];name.value=c.name;email.value=c.email}
+   else if(n>1)name.value=n+' contatos selecionados';
+   name.readOnly=n>1;name.required=n===0;email.required=n===0;email.readOnly=false;emailField.hidden=n>1;
+  }
+  drawCount();
+ }
+ async function load(refreshNow=false){
+  if(!alive()||loading)return;
+  if(!refreshNow&&contactsCache){drawList();return}
+  loading=true;refresh.disabled=true;refresh.innerHTML='<span aria-hidden="true">↻</span> Atualizando…';error.hidden=true;drawList();
   try{
-   if(!refresh&&contactsCache){draw();return}
-   let found=new Map(),next;do{let params=new URLSearchParams({personFields:'names,emailAddresses',pageSize:'1000'});if(next)params.set('pageToken',next);let data=await api('https://people.googleapis.com/v1/people/me/connections?'+params,{},'contacts');if(!alive())return;for(const person of data.connections||[])for(const email of person.emailAddresses||[]){let key=String(email.value||'').trim().toLowerCase();if(key)found.set(key,{name:person.names?.[0]?.displayName||key,email:key})}next=data.nextPageToken}while(next);
-   if(!alive())return;contactsCache=[...found.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));draw();
-  }catch(err){if(alive())target.textContent=errorText(err)}finally{b.disabled=false}
+   const found=new Map();let next;
+   do{
+    const params=new URLSearchParams({personFields:'names,emailAddresses',pageSize:'1000'});if(next)params.set('pageToken',next);
+    const data=await api('https://people.googleapis.com/v1/people/me/connections?'+params,{},'contacts');if(!alive())return;
+    for(const person of data.connections||[])for(const address of person.emailAddresses||[]){const key=String(address.value||'').trim().toLowerCase();if(key)found.set(key,{name:person.names?.[0]?.displayName||key,email:key})}
+    next=data.nextPageToken;
+   }while(next);
+   if(!alive())return;contactsCache=[...found.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+  }catch(err){if(alive()){error.textContent=errorText(err);error.hidden=false}}
+  finally{loading=false;if(alive()){refresh.disabled=false;refresh.innerHTML='<span aria-hidden="true">↻</span> Atualizar';drawList()}}
  }
- target.selectedContacts=()=>[...chosen.values()];
- b.onclick=()=>load();if(contactsCache)draw();
+ function manualEdit(){
+  if(enabled)return;
+  if(chosen.size===1){chosen.clear();name.required=true;email.required=true;drawCount()}
+ }
+ name.addEventListener('input',()=>{if(!enabled){manualEdit();return}query=name.value;drawList()});
+ email.addEventListener('input',manualEdit);
+ toggle.onclick=()=>setEnabled(!enabled);
+ refresh.onclick=()=>load(true);
+ done.onclick=()=>{setEnabled(false);toggle.focus()};
+ clear.onclick=()=>{const previous=chosen.size;chosen.clear();fieldsAfterSelection(previous);drawList();name.focus()};
+ for(const b of target.querySelectorAll('[data-filter]'))b.onclick=()=>{filter=b.dataset.filter;if(filter==='selected'){query='';name.value=''}drawList();list.scrollTop=0};
+ // A closed single selection is now an editable manual entry. An open selection or batch
+ // uses the selected contacts rather than mistaking the search query for a person's name.
+ target.selectedContacts=()=>enabled||chosen.size>1?[...chosen.values()]:[];
+ drawCount();
 }
 
 // Keep the upcoming agenda current without additional API calls.
