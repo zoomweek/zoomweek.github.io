@@ -1,4 +1,4 @@
-import { initAcademic } from './academic.js?v=20261228-2';
+import { initAcademic } from './academic.js?v=20261228-3';
 import { createGoogleAccess } from './google-access.js?v=20261228-1';
 import { setupRoles, isAdmin, canTeach, emailKey } from './roles.js?v=20261226-4';
 import { sharedPath, mergeLegacy, lifecycle, makeLink } from './shared-board.js?v=20261226-4';

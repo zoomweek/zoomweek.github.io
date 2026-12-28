@@ -32,7 +32,7 @@ const toast=msg=>{const t=$('toast');t.textContent=msg;t.hidden=false;setTimeout
 const btn=(action,label,extra='')=>'<button type="button" class="secondary" data-ac="'+action+'" '+extra+'>'+label+'</button>';
 const val=(f,k)=>String(f.get(k)||'').trim();
 const set=(path,value)=>ctx.sdk.set(ctx.sdk.ref(ctx.database,path),value);
-const patch=(path,value)=>ctx.sdk.update(ctx.sdk.ref(ctx.database,path),value);
+const patch=(path,value)=>ctx.sdk.update(path?ctx.sdk.ref(ctx.database,path):ctx.sdk.ref(ctx.database),value);
 const remove=path=>ctx.sdk.remove(ctx.sdk.ref(ctx.database,path));
 const watch=(path,cb)=>unsubs.push(ctx.sdk.onValue(ctx.sdk.ref(ctx.database,path),s=>cb(s.val()||{}),err=>{dataError='Não foi possível acessar os dados de orientação. Confira as regras do Firebase e o e-mail autorizado.';render();console.error(err)}));
 const field=(label,name,value='',type='text',required=false)=>'<div class="field"><label for="ac-'+name+'">'+e(label)+'</label><input id="ac-'+name+'" name="'+name+'" type="'+type+'" value="'+e(value)+'" '+(required?'required':'')+'></div>';
@@ -86,7 +86,86 @@ function renderDetail(p,id){
  root.innerHTML='<div class="academic-page">'+top+summary+section+'<div class="ac-tabs">'+nav+'</div><div class="ac-list">'+body+'</div></div>';
 }
 function contactNameField(p){return '<div class="field ac-contact-name-field"><div class="ac-contact-name-heading"><label for="ac-name" id="ac-name-label">Nome</label><button type="button" id="ac-contacts" class="ac-contact-toggle" aria-expanded="false" aria-controls="ac-contact-results"><span class="ac-contact-google" aria-hidden="true">G</span><span>Contatos Google</span><span class="ac-contact-chevron" aria-hidden="true"></span></button></div><input id="ac-name" name="name" type="text" value="'+e(p.name)+'" placeholder="Nome completo" required><section id="ac-contact-results" class="ac-contact-picker" aria-label="Contatos do Google" hidden></section></div>'}
-function profile(id){let p=shared[id]||{};form(id?'Editar orientando':'Novo orientando',(!id?contactNameField(p):field('Nome','name',p.name,'text',true))+field('E-mail institucional (conta Google)','email',p.email,'email',true)+select('Modalidade','level',['IC','TCC','Mestrado','Doutorado'].map(x=>[x,x]),p.level||'Mestrado')+field('Início','start',p.start||date(),'date',true)+field('Previsão de conclusão','end',p.end,'date',true)+area('Tema','topic',p.topic)+scopeFields(p,false),async f=>{let batch=!id?($('ac-contact-results')?.selectedContacts?.()||[]):[];if(batch.length>1){if(val(f,'end')<val(f,'start'))throw Error('A previsão deve ser posterior ao início.');if(!canTeach(role)||owner!==user.uid)throw Error('Acesso inválido.');let registered=new Set(Object.values(shared).map(p=>String(p.email||'').toLowerCase())),updates={},count=0;for(const c of batch){if(registered.has(c.email))continue;let x=uid();updates[base(x)]={name:c.name,email:c.email,level:val(f,'level'),start:val(f,'start'),end:val(f,'end'),topic:'',contributions:'',products:'',updated:new Date().toISOString()};let k='studentIndex/'+emailKey(c.email);updates[k+'/email']=c.email;updates[k+'/links/'+owner+'/'+x]=true;registered.add(c.email);count++}if(count)await patch('',updates);toast(count+' orientando(s) cadastrado(s).');selected=null;render();return}let x=id||uid(),contact=batch.length===1?batch[0]:null,name=contact?.name||val(f,'name'),email=(contact?.email||val(f,'email')).toLowerCase();if(!id&&Object.values(shared).some(p=>String(p.email||'').toLowerCase()===email))throw Error('Este orientando já está cadastrado.');if(val(f,'end')<val(f,'start'))throw Error('A previsão deve ser posterior ao início.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Informe um e-mail válido.');await patch(base(x),{name,email,level:val(f,'level'),start:val(f,'start'),end:val(f,'end'),topic:val(f,'topic'),contributions:scopeValue(f,'contributions'),products:scopeValue(f,'products'),updated:new Date().toISOString()});await publishLink(x,email);if(p.email&&p.email!==email)await remove('studentIndex/'+emailKey(p.email)+'/links/'+owner+'/'+x).catch(console.warn);selected=x;tab='timeline';render()});bindScope();if(!id)bindContacts()}
+function bindBatchFields(){
+ const single=$('ac-single-profile'),panel=$('ac-batch-profile'),submit=dialog.querySelector('button[type=submit]');
+ const drafts=new Map();let visible=[];
+ function remember(){
+  for(const c of visible){const d=drafts.get(c.email);if(!d)continue;for(const k of ['level','start','end']){const input=$('ac-batch-'+d.key+'-'+k);if(input)d[k]=input.value}}
+ }
+ function update(contacts){
+  remember();visible=contacts.length>1?[...contacts]:[];
+  const active=visible.length>1;
+  single.hidden=active;single.disabled=active;panel.hidden=!active;panel.disabled=!active;
+  submit.textContent=active?'Cadastrar '+visible.length+' alunos':'Salvar';
+  if(!active){panel.replaceChildren();return}
+  for(const c of visible)if(!drafts.has(c.email))drafts.set(c.email,{key:uid(),level:'',start:$('ac-start').value||date(),end:$('ac-end').value||''});
+  panel.innerHTML='<div class="ac-batch-header"><div><h3>Configuração individual</h3><p class="muted">'+visible.length+' orientandos selecionados</p></div><button type="button" class="secondary ac-batch-copy" data-batch-copy>Copiar dados do primeiro para os demais</button></div><div class="ac-batch-students">'+visible.map(c=>{
+    const d=drafts.get(c.email),prefix='batch-'+d.key,levelID='ac-'+prefix+'-level';
+    const modality='<div class="field"><label for="'+levelID+'">Modalidade</label><select id="'+levelID+'" name="'+prefix+'-level" required><option value="">Selecionar</option>'+modes.map(m=>'<option value="'+e(m)+'" '+(d.level===m?'selected':'')+'>'+e(m)+'</option>').join('')+'</select></div>';
+    return '<article class="ac-batch-student"><div class="ac-batch-identity"><b>'+e(c.name)+'</b><span>'+e(c.email)+'</span></div><div class="ac-batch-grid">'+modality+field('Início',prefix+'-start',d.start,'date',true)+field('Previsão de conclusão',prefix+'-end',d.end,'date',true)+'</div></article>'
+  }).join('')+'</div><p class="muted ac-batch-note">O tema e o escopo de pesquisa podem ser preenchidos depois no perfil de cada orientando.</p>';
+  panel.querySelector('[data-batch-copy]').onclick=()=>{
+    remember();const source=drafts.get(visible[0].email);
+    if(!modes.includes(source.level)||!source.start||!source.end||source.end<source.start){toast('Preencha modalidade e datas válidas do primeiro orientando antes de copiar.');return}
+    for(const c of visible.slice(1)){const d=drafts.get(c.email);for(const k of ['level','start','end']){$('ac-batch-'+d.key+'-'+k).value=source[k];d[k]=source[k]}}
+  };
+ }
+ function read(f,contact){
+  const d=drafts.get(contact.email);if(!d)throw Error('A configuração de '+contact.name+' não está disponível. Revise a seleção.');
+  const prefix='batch-'+d.key;
+  return {level:val(f,prefix+'-level'),start:val(f,prefix+'-start'),end:val(f,prefix+'-end')};
+ }
+ return {update,read};
+}
+async function saveBatchProfiles(contacts,configuration,f){
+ if(!canTeach(role)||!user||owner!==user.uid)throw Error('Acesso inválido.');
+ const account=user.uid,registered=new Set(Object.values(shared).map(p=>String(p.email||'').trim().toLowerCase()));
+ const updates={},links={},stamp=new Date().toISOString();
+ for(const c of contacts){
+  const email=String(c.email||'').trim().toLowerCase(),name=String(c.name||'').trim();
+  if(!name||!/^\S+@\S+\.\S+$/.test(email))throw Error('Contato inválido: '+(name||email||'sem identificação')+'.');
+  if(registered.has(email))throw Error(name+' já está cadastrado. Revise os contatos selecionados antes de salvar.');
+  const config=configuration.read(f,c);
+  if(!modes.includes(config.level))throw Error('Selecione a modalidade de '+name+'.');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(config.start)||!/^\d{4}-\d{2}-\d{2}$/.test(config.end)||config.end<config.start)throw Error('Informe datas válidas para '+name+'. A conclusão não pode ser anterior ao início.');
+  const x=uid(),k='studentIndex/'+emailKey(email);
+  updates['mentorships/'+account+'/'+x]={name,email,...config,topic:'',contributions:'',products:'',updated:stamp};
+  updates[k+'/email']=email;
+  links[k+'/links/'+account+'/'+x]=true;
+  registered.add(email);
+ }
+ // A root update must use ref(database), not ref(database, ''). Save every profile
+ // and email index atomically first. Link rules inspect existing profiles/indexes,
+ // so the links must be submitted only after that write succeeds.
+ await patch('',updates);
+ try{
+  if(user?.uid!==account||owner!==account)throw Error('A sessão de orientação mudou.');
+  await patch('',links);
+ }catch(err){
+  console.warn('ZoomWeek: cadastros em lote salvos, sincronização dos vínculos pendente.',err);
+  toast(contacts.length+' cadastros salvos. Não foi possível sincronizar todos os vínculos. Reabra Orientações para tentar novamente.');
+  if(user?.uid===account&&owner===account){selected=null;render()}
+  return;
+ }
+ toast(contacts.length+' orientandos cadastrados.');
+ if(user?.uid===account&&owner===account){selected=null;render()}
+}
+function profile(id){
+ const p=shared[id]||{};let configuration;
+ const basics=field('E-mail institucional (conta Google)','email',p.email,'email',true)+select('Modalidade','level',modes.map(x=>[x,x]),p.level||'Mestrado')+field('Início','start',p.start||date(),'date',true)+field('Previsão de conclusão','end',p.end,'date',true)+area('Tema','topic',p.topic)+scopeFields(p,false);
+ form(id?'Editar orientando':'Novo orientando',(!id?contactNameField(p):field('Nome','name',p.name,'text',true))+'<fieldset id="ac-single-profile" class="ac-profile-fields">'+basics+'</fieldset>'+(!id?'<fieldset id="ac-batch-profile" class="ac-batch-profile" hidden disabled></fieldset>':''),async f=>{
+  const batch=!id?($('ac-contact-results')?.selectedContacts?.()||[]):[];
+  if(batch.length>1){await saveBatchProfiles(batch,configuration,f);return}
+  let x=id||uid(),contact=batch.length===1?batch[0]:null,name=contact?.name||val(f,'name'),email=(contact?.email||val(f,'email')).toLowerCase();
+  if(!id&&Object.values(shared).some(p=>String(p.email||'').toLowerCase()===email))throw Error('Este orientando já está cadastrado.');
+  if(val(f,'end')<val(f,'start'))throw Error('A previsão deve ser posterior ao início.');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Informe um e-mail válido.');
+  await patch(base(x),{name,email,level:val(f,'level'),start:val(f,'start'),end:val(f,'end'),topic:val(f,'topic'),contributions:scopeValue(f,'contributions'),products:scopeValue(f,'products'),updated:new Date().toISOString()});
+  await publishLink(x,email);if(p.email&&p.email!==email)await remove('studentIndex/'+emailKey(p.email)+'/links/'+owner+'/'+x).catch(console.warn);selected=x;tab='timeline';render()
+ });
+ bindScope();if(!id){configuration=bindBatchFields();bindContacts(configuration.update)}
+}
+
 function completionForm(p,id,existing=false){
  const c=p.completion||{};
  form(existing?'Editar conclusão':'Concluir orientação',field('Data efetiva de conclusão','date',c.date||date(),'date',true)+field('Título final','title',c.title||p.topic,'text',true)+area('Publicações e produtos resultantes (compartilhado)','outputs',c.outputs||p.products)+field('Link do repositório institucional','repository',c.repository,'url')+area('Considerações finais (compartilhadas com o aluno)','notes',c.notes)+'<p class="ac-alert">O aluno conservará acesso ao histórico, mas não poderá editar tarefas ou anotações após a conclusão.</p>',async f=>{
@@ -230,7 +309,7 @@ function editCriterion(p,id){let path=base(selected)+'/literature/criteria/'+(id
 function editReference(p,id){let r=p.literature?.references?.[id]||{},criteria=litData(p).criteria,path=base(selected)+'/literature/references/'+(id||uid());form(id?'Editar referência':'Nova referência',field('Referência bibliográfica','name',r.name,'text',true)+field('URL ou DOI (https://doi.org/...)','url',r.url,'url',true)+criteria.map(c=>area(c.name,'criterion-'+c.id,r.values?.[c.id])).join('')+area('O que o artigo propõe?','proposal',r.proposal)+area('Quais são os pontos fortes (novidades aproveitáveis)?','strengths',r.strengths)+area('Quais são as limitações (o que falta)?','limitations',r.limitations),async f=>{let url=safeURL(val(f,'url'));if(!url)throw Error('Informe uma URL HTTP ou HTTPS.');await patch(path,{name:val(f,'name'),url,proposal:val(f,'proposal'),strengths:val(f,'strengths'),limitations:val(f,'limitations'),...Object.fromEntries(criteria.map(c=>['values/'+c.id,val(f,'criterion-'+c.id)]))})})}
 function exportLiterature(p,tex){let {criteria,refs,synthesis}=litData(p),md=v=>String(v||'').replace(/\|/g,'\\|').replace(/\r?\n/g,' '),t=v=>String(v||'').replace(/[\\{}$&#_%~^]/g,c=>({'\\':'\\textbackslash{}','~':'\\textasciitilde{}','^':'\\textasciicircum{}'}[c]||'\\'+c)),head=['Referência',...criteria.map(c=>c.name)],rows=refs.map(r=>[r.name,...criteria.map(c=>r.values?.[c.id]||'')]);let body;if(tex){body='\\documentclass{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage{hyperref,tabularx}\n\\begin{document}\n\\section{Trabalhos relacionados}\n\\begin{tabularx}{\\textwidth}{'+ 'X'.repeat(head.length)+'}\n'+[head,...rows].map(row=>row.map(t).join(' & ')+' \\\\').join('\n')+'\n\\end{tabularx}\n'+refs.map(r=>'\\subsection{'+t(r.name)+'}\n\\url{'+String(safeURL(r.url)).replace(/[{}\\]/g,encodeURIComponent)+'}\n'+['proposal','strengths','limitations'].map((k,i)=>'\\paragraph{'+['Proposta','Pontos fortes','Limitações'][i]+'} '+t(r[k])).join('\n')).join('\n')+'\n\\section{Síntese e diferencial}\n'+t(synthesis)+'\n\\end{document}\n'}else{body='# Trabalhos relacionados\n\n| '+head.map(md).join(' | ')+' |\n| '+head.map(()=> '---').join(' | ')+' |\n'+rows.map((row,i)=>'| ['+md(row[0])+']('+safeURL(refs[i].url)+') | '+row.slice(1).map(md).join(' | ')+(row.length>1?' |':'')).join('\n')+'\n\n'+refs.map(r=>'## '+r.name+'\n\n'+['proposal','strengths','limitations'].map((k,i)=>'**'+['Proposta','Pontos fortes','Limitações'][i]+':** '+(r[k]||'')).join('\n\n')).join('\n\n')+'\n\n## Síntese e diferencial\n'+synthesis}let url=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='trabalhos-relacionados.'+(tex?'tex':'md');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 let contactsCache=null;
-function bindContacts(){
+function bindContacts(onSelection=()=>{}){
  const toggle=$('ac-contacts'),target=$('ac-contact-results'),name=$('ac-name'),email=$('ac-email'),nameLabel=$('ac-name-label');
  if(!toggle||!target||!name||!email)return;
  const emailField=email.closest('.field'),epoch=session,account=user.uid,mentor=owner;
@@ -239,12 +318,12 @@ function bindContacts(){
  const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  const chosen=new Map();
  let enabled=false,loading=false,filter='all',query='',manualEmail=email.value;
- target.innerHTML='<div class="ac-contact-toolbar"><div class="ac-contact-filters" role="group" aria-label="Filtrar contatos"><button type="button" data-filter="all" aria-pressed="true">Todos</button><button type="button" data-filter="available" aria-pressed="false">Disponíveis</button><button type="button" data-filter="selected" aria-pressed="false">Selecionados</button></div><button type="button" class="ac-contact-refresh" data-refresh title="Atualizar contatos" aria-label="Atualizar contatos"><span aria-hidden="true">↻</span> Atualizar</button></div><div class="ac-contact-meta"><span data-total></span><span data-count role="status"></span></div><div data-error class="ac-contact-error" role="alert" hidden></div><div data-list class="ac-contact-list" role="group" aria-label="Resultados encontrados"></div><div class="ac-contact-footer"><button type="button" class="ac-contact-clear" data-clear hidden>Limpar seleção</button><span data-batch-note class="ac-contact-note" hidden>Modalidade e datas em comum para todos.</span><button type="button" class="ac-contact-done" data-done>Concluir</button></div>';
+ target.innerHTML='<div class="ac-contact-toolbar"><div class="ac-contact-filters" role="group" aria-label="Filtrar contatos"><button type="button" data-filter="all" aria-pressed="true">Todos</button><button type="button" data-filter="available" aria-pressed="false">Disponíveis</button><button type="button" data-filter="selected" aria-pressed="false">Selecionados</button></div><button type="button" class="ac-contact-refresh" data-refresh title="Atualizar contatos" aria-label="Atualizar contatos"><span aria-hidden="true">↻</span> Atualizar</button></div><div class="ac-contact-meta"><span data-total></span><span data-count role="status"></span></div><div data-error class="ac-contact-error" role="alert" hidden></div><div data-list class="ac-contact-list" role="group" aria-label="Resultados encontrados"></div><div class="ac-contact-footer"><button type="button" class="ac-contact-clear" data-clear hidden>Limpar seleção</button><span data-batch-note class="ac-contact-note" hidden>Configure cada orientação individualmente.</span><button type="button" class="ac-contact-done" data-done>Concluir</button></div>';
  const list=target.querySelector('[data-list]'),count=target.querySelector('[data-count]'),total=target.querySelector('[data-total]'),refresh=target.querySelector('[data-refresh]'),error=target.querySelector('[data-error]'),clear=target.querySelector('[data-clear]'),note=target.querySelector('[data-batch-note]'),done=target.querySelector('[data-done]');
  function drawCount(){
   const n=chosen.size;
   count.textContent=n===1?'1 selecionado':n+' selecionados';
-  clear.hidden=n===0;note.hidden=n<2;
+  clear.hidden=n===0;note.hidden=n<2;done.textContent=n>1?'Configurar '+n+' alunos':'Concluir';
   toggle.classList.toggle('has-selection',n>0);
   toggle.querySelector('span:nth-child(2)').textContent=n?'Contatos Google · '+n:'Contatos Google';
   for(const b of target.querySelectorAll('[data-filter]'))b.setAttribute('aria-pressed',String(b.dataset.filter===filter));
@@ -258,7 +337,7 @@ function bindContacts(){
   if(single)email.value=single.email;
   else if(n>1)email.value='';
   else if(previous>0)email.value=manualEmail;
-  drawCount();
+  drawCount();onSelection([...chosen.values()]);
  }
  function drawList(){
   if(!alive())return;
@@ -300,8 +379,8 @@ function bindContacts(){
    emailField.hidden=chosen.size>1;
    drawList();name.focus();if(!contactsCache&&!loading)void load();
   }else{
-   query=name.value;nameLabel.textContent='Nome';name.placeholder='Nome completo';name.autocomplete='name';
-   const n=chosen.size;
+   query=name.value;name.placeholder='Nome completo';name.autocomplete='name';
+   const n=chosen.size;nameLabel.textContent=n>1?'Orientandos':'Nome';
    if(n===1){const c=[...chosen.values()][0];name.value=c.name;email.value=c.email}
    else if(n>1)name.value=n+' contatos selecionados';
    name.readOnly=n>1;name.required=n===0;email.required=n===0;email.readOnly=false;emailField.hidden=n>1;
@@ -326,13 +405,13 @@ function bindContacts(){
  }
  function manualEdit(){
   if(enabled)return;
-  if(chosen.size===1){chosen.clear();name.required=true;email.required=true;drawCount()}
+  if(chosen.size===1){chosen.clear();name.required=true;email.required=true;drawCount();onSelection([])}
  }
  name.addEventListener('input',()=>{if(!enabled){manualEdit();return}query=name.value;drawList()});
  email.addEventListener('input',manualEdit);
  toggle.onclick=()=>setEnabled(!enabled);
  refresh.onclick=()=>load(true);
- done.onclick=()=>{setEnabled(false);toggle.focus()};
+ done.onclick=()=>{setEnabled(false);if(chosen.size>1){const first=$('ac-batch-profile')?.querySelector('select');if(first){first.focus();return}}toggle.focus()};
  clear.onclick=()=>{const previous=chosen.size;chosen.clear();fieldsAfterSelection(previous);drawList();name.focus()};
  for(const b of target.querySelectorAll('[data-filter]'))b.onclick=()=>{filter=b.dataset.filter;if(filter==='selected'){query='';name.value=''}drawList();list.scrollTop=0};
  // A closed single selection is now an editable manual entry. An open selection or batch

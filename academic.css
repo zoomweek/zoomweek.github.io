@@ -69,3 +69,23 @@ body[data-shared-readonly=true] #board,body[data-shared-readonly=true] .hero,bod
  .ac-contact-name-heading{gap:5px}
  .ac-contact-toggle{padding:5px 7px;font-size:11px;gap:5px}
 }
+
+/* Cadastro em lote: cada contato tem os próprios dados de orientação. */
+.ac-dialog .ac-profile-fields,.ac-dialog .ac-batch-profile{border:0;padding:0;margin:0;min-width:0;display:grid;gap:10px}
+.ac-dialog .ac-profile-fields[hidden],.ac-dialog .ac-batch-profile[hidden]{display:none!important}
+.ac-batch-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:6px}
+.ac-batch-header h3{font-size:15px;line-height:1.35;margin:0 0 3px;font-weight:750}
+.ac-batch-header p{margin:0}
+.ac-batch-copy{font-size:11px!important;padding:7px 9px;line-height:1.35;border-radius:7px;max-width:100%}
+.ac-batch-students{display:grid;gap:9px;min-width:0}
+.ac-batch-student{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:11px 12px;min-width:0}
+.ac-batch-identity{display:grid;gap:1px;min-width:0;margin-bottom:10px;overflow-wrap:anywhere}
+.ac-batch-identity b{font-size:14px;line-height:1.35}
+.ac-batch-identity span{font-size:11.5px;color:var(--muted);font-weight:450}
+.ac-batch-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;min-width:0;align-items:start}
+.ac-dialog .ac-batch-grid .field{gap:4px;min-width:0}
+.ac-dialog .ac-batch-grid label{font-size:11px;font-weight:650;line-height:1.35}
+.ac-dialog .ac-batch-grid input,.ac-dialog .ac-batch-grid select{width:100%;min-width:0;padding:8px 6px;font-size:12px;border-radius:7px}
+.ac-batch-note{font-size:12px!important;margin:0 0 2px;line-height:1.45}
+@media(max-width:520px){.ac-batch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ac-batch-grid .field:first-child{grid-column:1/-1}.ac-batch-student{padding:10px}.ac-batch-header{gap:7px}.ac-batch-copy{font-size:11px!important}}
+@media(max-width:310px){.ac-batch-grid{grid-template-columns:minmax(0,1fr)}}
