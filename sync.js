@@ -1,4 +1,5 @@
-import { initAcademic } from './academic.js?v=20261226-5';
+import { initAcademic } from './academic.js?v=20261228-1';
+import { createGoogleAccess } from './google-access.js?v=20261228-1';
 import { setupRoles, isAdmin, canTeach, emailKey } from './roles.js?v=20261226-4';
 import { sharedPath, mergeLegacy, lifecycle, makeLink } from './shared-board.js?v=20261226-4';
 const firebaseConfig = {
@@ -11,13 +12,13 @@ const firebaseConfig = {
   appId: "1:1084022505552:web:48d3e3d7c6562ffe4dd155"
 };
 const $=id=>document.getElementById(id), board=window.zoomBoard;
-const gate=$('authGate'), login=$('googleLogin'), message=$('authMessage');
+const gate=$('authGate'), login=$('googleLogin'), basicLogin=$('googleLoginBasic'), message=$('authMessage');
 const status=$('syncStatus'), retry=$('syncRetry'), resolve=$('syncResolve');
 let readOnly=false, sharedMode=false, sharedProfile=null;
 let auth, sdk, current, epoch=0, unsubscribe=null, deferred=undefined, base=null, pending=null, writing=false, ready=false, conflict=false, connected=false;
 function say(text,state=''){status.textContent=text;status.dataset.state=state}
 function lock(on){gate.hidden=!on;for(const el of [document.querySelector('header'),$('syncBar'),$('shell'),$('exportMenu')])el.inert=on}
-function showGate(text,canLogin=false,canExit=false){lock(true);message.textContent=text;login.disabled=!canLogin;login.hidden=canExit;$('gateLogout').hidden=!canExit}
+function showGate(text,canLogin=false,canExit=false){lock(true);message.textContent=text;login.disabled=!canLogin;login.hidden=canExit;if(basicLogin){basicLogin.disabled=!canLogin;basicLogin.hidden=canExit;}$('gateLogout').hidden=!canExit}
 function record(v){if(v===null)return null;if(!v||!Number.isInteger(v.rev)||v.rev<1||typeof v.payload!=='string')throw Error('Registro inválido');let parsed=JSON.parse(v.payload);if(!board.validate(parsed))throw Error('Quadro inválido');return {rev:v.rev,payload:v.payload,parsed}}
 function same(a,b){return (a?.rev||0)===(b?.rev||0)&&(a?.payload||null)===(b?.payload||null)}
 function applyRemote(r,animate=true){base=r;deferred=undefined;board.replace(r?JSON.parse(r.payload):sharedProfile?mergeLegacy(null,sharedProfile,board.initial):board.initial(),animate)}
@@ -69,12 +70,25 @@ try{
   sdk={...authMod,...dbMod};
   const app=appMod.initializeApp(firebaseConfig),database=dbMod.getDatabase(app);
   auth=authMod.getAuth(app);
-  const academic=initAcademic({sdk,database,auth});
+  let storage;try{storage=window.localStorage}catch{}
+  const googleAccess=createGoogleAccess({sdk,auth,storage});
+  const academic=initAcademic({sdk,database,auth,googleAccess});
   let activeUser=null;
   const roles=setupRoles({sdk,database,auth},role=>{academic.attach(activeUser,role,sharedMode&&sharedProfile?.email!==activeUser?.email);if(sharedMode&&sharedProfile?.email!==activeUser?.email)$('adminView').hidden=true});
-  login.onclick=async()=>{login.disabled=true;message.textContent='Abrindo login Google…';try{const provider=new authMod.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});await authMod.signInWithPopup(auth,provider)}catch(e){message.textContent=e.code==='auth/unauthorized-domain'?'Domínio não autorizado. Adicione zoomweek.github.io ao Firebase Authentication.':'Não foi possível entrar. Tente novamente.';login.disabled=false}};
+  async function signIn(integrations){
+    login.disabled=true;if(basicLogin)basicLogin.disabled=true;message.textContent='Abrindo login Google…';
+    try {
+      const result=await authMod.signInWithPopup(auth,googleAccess.provider({integrations}));
+      if(integrations)googleAccess.capture(result);
+    }catch(e){
+      message.textContent=e.code==='auth/unauthorized-domain'?'Domínio não autorizado. Adicione zoomweek.github.io ao Firebase Authentication.':integrations?'Não foi possível entrar com as integrações. Tente novamente ou entre apenas no ZoomWeek.':'Não foi possível entrar. Tente novamente.';
+      login.disabled=false;if(basicLogin)basicLogin.disabled=false;
+    }
+  }
+  login.onclick=()=>signIn(true);if(basicLogin)basicLogin.onclick=()=>signIn(false);
   dbMod.onValue(dbMod.ref(database,'.info/connected'),snap=>{connected=snap.val()===true;refreshStatus();if(connected&&pending&&!writing&&!conflict)void flush()});
   authMod.onAuthStateChanged(auth,async user=>{
+    if(activeUser&&activeUser.uid!==user?.uid)googleAccess.clear(activeUser.uid);
     epoch++;unsubscribe?.();unsubscribe=null;ready=false;current=null;writing=false;conflict=false;base=null;pending=null;deferred=undefined;readOnly=false;sharedProfile=null;sharedMode=false;activeUser=user;
     delete document.body.dataset.sharedReadonly;for(const id of ['board','sidebar','themeBtn','importBtn','renameBoard','newList'])$(id).inert=false;$('workspaceNotice').hidden=true;board.close();board.replace(board.initial(),false);
     if(!user){roles.attach(null);showGate('Entre com sua conta Google para acessar seu quadro.',true);return}
